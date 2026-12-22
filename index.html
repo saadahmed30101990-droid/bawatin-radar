@@ -2348,17 +2348,8 @@ html, body {
   }
 
   /** Samples frames across the clip and runs the existing MediaPipe face/body pipeline on them. */
-  async function analyzeMediaFrames(videoEl) {
+  async function sampleFrames(videoEl, count) {
     const dur = videoEl.duration;
-    if (!isFinite(dur) || dur <= 0) return [];
-    const st = await visionEngine.initModels();
-    if (st !== 'ready') return [];
-
-    const wasPlaying = !videoEl.paused;
-    const resumeAt = videoEl.currentTime;
-    try { videoEl.pause(); } catch (_) {}
-
-    const count = Math.min(8, Math.max(3, Math.round(dur / 1.2)));
     const samples = [];
     for (let i = 0; i < count; i++) {
       const t = Math.min(Math.max(dur - 0.06, 0), (dur * (i + 0.5)) / count);
@@ -2371,14 +2362,44 @@ html, body {
         console.warn('frame detect failed', err);
       }
     }
+    return samples;
+  }
+
+  async function analyzeMediaFrames(videoEl) {
+    const dur = videoEl.duration;
+    if (!isFinite(dur) || dur <= 0) return { samples: [], modelsReady: false };
+
+    const wasPlaying = !videoEl.paused;
+    const resumeAt = videoEl.currentTime;
+    try { videoEl.pause(); } catch (_) {}
+
+    const st = await visionEngine.initModels();
+    if (st !== 'ready') {
+      if (wasPlaying) {
+        try { await videoEl.play(); } catch (_) {}
+      }
+      return { samples: [], modelsReady: false };
+    }
+
+    let samples = await sampleFrames(videoEl, Math.min(8, Math.max(3, Math.round(dur / 1.2))));
+
+    // One retry with a few more frames: a cold model or a slow first seek can miss everything.
+    if (!samples.length) {
+      await new Promise((r) => setTimeout(r, 500));
+      samples = await sampleFrames(videoEl, 4);
+    }
 
     if (wasPlaying) {
       try {
         videoEl.currentTime = resumeAt;
         await videoEl.play();
       } catch (_) {}
+    } else {
+      // Leave the playhead at the start so ▶ plays the clip from the beginning.
+      try { videoEl.currentTime = 0; } catch (_) {}
     }
-    return samples;
+
+    return { samples, modelsReady: true };
   }
 
   function applyAggregate() {
@@ -2416,17 +2437,29 @@ html, body {
     if (mediaState.isVideo) {
       setStatus('بيتم تجهيز تحليل الوش ولغة الجسد من الفيديو…');
       try {
-        const samples = await analyzeMediaFrames(els.mediaVideo);
+        const frameRes = await analyzeMediaFrames(els.mediaVideo);
+        const samples = frameRes.samples;
         mediaState.faceSamples = samples;
         const faces = samples.filter((s) => s.face);
         const bodies = samples.filter((s) => s.body);
         if (faces.length) mediaState.aggregateFace = avgOf(faces.map((s) => s.face));
         if (bodies.length) mediaState.aggregateBody = avgOf(bodies.map((s) => s.body));
-        notes.push(
-          faces.length
-            ? `وش في ${faces.length} من ${samples.length} إطار`
-            : 'مفيش وش واضح في الفيديو'
-        );
+
+        if (!frameRes.modelsReady) {
+          notes.push('نماذج تحليل الوش مش متاحة دلوقتي');
+        } else if (!faces.length) {
+          notes.push('مفيش وش واضح في الفيديو');
+        } else {
+          notes.push(`وش في ${faces.length} من ${samples.length} إطار`);
+        }
+
+        // Never leave preset values on the face/body cards when the clip gave none.
+        if (!faces.length) {
+          Object.assign(state.face, { smile: 50, brow: 50, eyes: 50, jaw: 15, tilt: 0 });
+        }
+        if (!bodies.length) {
+          Object.assign(state.body, { openness: 50, shoulderTension: 30, lean: 50, handToFace: 10 });
+        }
       } catch (err) {
         console.warn('frame analysis failed', err);
         notes.push('تحليل الوش مش متاح دلوقتي');
