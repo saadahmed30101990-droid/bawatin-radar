@@ -637,6 +637,128 @@ html, body {
   }
 }
 
+
+/* ---------- End-of-analysis report ---------- */
+.report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.report-hint {
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  line-height: 1.5;
+}
+
+.report-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 7, 6, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.report-modal.hidden {
+  display: none;
+}
+
+.report-sheet {
+  width: min(680px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.report-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.report-head h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.report-meta {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  padding: 10px 16px 0;
+  line-height: 1.6;
+}
+
+.report-body {
+  padding: 8px 16px 4px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.report-section {
+  padding: 10px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.report-section:last-child {
+  border-bottom: 0;
+}
+
+.report-label {
+  font-size: 0.72rem;
+  color: var(--amber);
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.report-verdict {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.report-line {
+  font-size: 0.84rem;
+  color: var(--ink);
+  line-height: 1.8;
+}
+
+.report-bullets {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: 0.82rem;
+  line-height: 1.9;
+  color: var(--ink);
+}
+
+.report-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.report-copy-note {
+  font-size: 0.75rem;
+  color: var(--emerald);
+}
 </style>
 </head>
 <body>
@@ -745,6 +867,11 @@ html, body {
         <div id="cue-list" class="cue-list" aria-label="المؤشرات المرصودة"></div>
         <div id="prob-list" class="prob-list" aria-label="الاحتمالات الأقرب"></div>
         <div id="log-list" class="log-list" aria-label="سجل اللحظات"></div>
+
+        <div class="report-actions">
+          <button type="button" id="btn-report" class="btn primary">اعمل تقرير نهائي</button>
+          <span class="report-hint">التقرير بيطلع لوحده بعد تحليل ملف مرفوع أو بعد إيقاف الكاميرا/المايك.</span>
+        </div>
       </section>
     </main>
 
@@ -827,6 +954,23 @@ html, body {
     <p class="disclaimer">
       ملاحظة مهمة: كل التحليل يتم محلياً داخل متصفحك بالكامل دون رفع أي فيديو أو صوت لخادم خارجي. قراءة لغة الجسد والصوت هي مؤشرات احتمالية للمتعة والاستكشاف وليست كشفاً مؤكداً للنوايا أو الكذب.
     </p>
+  </div>
+
+  <!-- End-of-analysis report -->
+  <div id="report-modal" class="report-modal hidden" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <div class="report-sheet">
+      <div class="report-head">
+        <h2 id="report-title">تقرير رادار البواطن</h2>
+        <button type="button" id="report-close" class="chip">إغلاق</button>
+      </div>
+      <div id="report-meta" class="report-meta mono"></div>
+      <div id="report-body" class="report-body"></div>
+      <div class="report-foot">
+        <button type="button" id="report-copy" class="btn primary">نسخ التقرير</button>
+        <button type="button" id="report-txt" class="btn">تنزيل التقرير</button>
+        <span id="report-copy-note" class="report-copy-note"></span>
+      </div>
+    </div>
   </div>
 
 <script>
@@ -1970,6 +2114,7 @@ html, body {
     cameraOn: false,
     micOn: false,
     facing: 'user', // 'user' (front) | 'environment' (rear)
+    liveStartedAt: 0,
     face: { ...PRESETS.smiling_tense.face },
     voice: { ...PRESETS.smiling_tense.voice },
     body: { ...PRESETS.smiling_tense.body },
@@ -2000,6 +2145,14 @@ html, body {
     mediaProgress: $('media-progress'),
     mediaClear: $('media-clear'),
     statusLine: $('status-line'),
+    btnReport: $('btn-report'),
+    reportModal: $('report-modal'),
+    reportMeta: $('report-meta'),
+    reportBody: $('report-body'),
+    reportCopy: $('report-copy'),
+    reportTxt: $('report-txt'),
+    reportClose: $('report-close'),
+    reportCopyNote: $('report-copy-note'),
     video: $('cam-video'),
     overlay: $('cam-overlay'),
     rigCanvas: $('rig-canvas'),
@@ -2175,6 +2328,179 @@ html, body {
     }
   }
 
+  // ---------- End-of-analysis report ----------
+  const reportState = { text: '' };
+
+  function reportSourceLabel() {
+    if (state.source === 'media') {
+      const f = mediaState.file;
+      return f ? `ملف مرفوع (${f.name})` : 'ملف مرفوع';
+    }
+    if (state.cameraOn && state.micOn) return 'بث مباشر (كاميرا + مايك)';
+    if (state.cameraOn) return `بث مباشر (${facingLabel(state.facing)})`;
+    if (state.micOn) return 'بث مباشر (مايك)';
+    return 'محاكاة يدوية';
+  }
+
+  function buildReportSections() {
+    const res = analyzeSignals(state, state.mode);
+    const f = state.face;
+    const v = state.voice;
+    const b = state.body;
+    const sign = (n) => (n > 0 ? `+${n}` : `${n}`);
+    const logItems = state.log.slice(0, 6).map((l) => `${l.time} — ${l.title}${l.cue ? ' — ' + l.cue : ''} (تناقض ${l.contra}%)`);
+
+    return [
+      { label: 'الحكم النهائي', kind: 'verdict', value: `${res.dominant.title} — ثقة ${res.dominant.score}%` },
+      { label: 'القراءة', kind: 'line', value: res.verdict },
+      { label: 'الجملة اللي بيقولها الباطن', kind: 'line', value: res.quote },
+      {
+        label: 'مؤشر التناقض',
+        kind: 'line',
+        value: `${res.contradiction}% — ${res.contradictionLabel} (الوش ${sign(res.faceValence)} / الصوت ${sign(res.voiceValence)} / الجسد ${res.bodyOpenScore}%)`
+      },
+      {
+        label: 'تعبير الوش',
+        kind: 'line',
+        value: `${res.summaries.face} — ابتسامة ${Math.round(f.smile)}%، حواجب ${Math.round(f.brow)}%، عين ${Math.round(f.eyes)}%، فك ${Math.round(f.jaw)}%، ميل رأس ${Math.round(f.tilt)}°`
+      },
+      {
+        label: 'نبرة الصوت',
+        kind: 'line',
+        value: `${res.summaries.voice} — طبقة ${Math.round(v.pitch)}Hz، طاقة ${Math.round(v.energy)}%، رعشة ${Math.round(v.tremor)}%، سرعة كلام ${Math.round(v.pace)}%، وقفات ${Math.round(v.pauses)}%`
+      },
+      {
+        label: 'لغة الجسد',
+        kind: 'line',
+        value: `${res.summaries.body} — انفتاح ${Math.round(b.openness)}%، شد الكتفين ${Math.round(b.shoulderTension)}%، ميل الجسم ${Math.round(b.lean)}%، إيد قرب الوش ${Math.round(b.handToFace)}%`
+      },
+      { label: 'أقرب الاحتمالات', kind: 'bullets', items: res.topStates.map((st) => `${st.title} — ${st.score}%`) },
+      { label: 'المؤشرات اللي بنى عليها', kind: 'bullets', items: res.cues.map((c) => c.text) },
+      { label: 'سجل اللحظات', kind: 'bullets', items: logItems }
+    ];
+  }
+
+  function reportAsText(meta, sections) {
+    const lines = ['تقرير رادار البواطن', meta.time, `المصدر: ${meta.source}`, ''];
+    for (const sec of sections) {
+      lines.push(`${sec.label}:`);
+      if (sec.kind === 'bullets') {
+        const items = sec.items && sec.items.length ? sec.items : ['—'];
+        for (const it of items) lines.push(`- ${it}`);
+      } else {
+        lines.push(sec.value);
+      }
+      lines.push('');
+    }
+    lines.push('ملاحظة: التحليل ده مؤشرات احتمالية للمتعة والاستكشاف، مش كشف مؤكد للنوايا أو الكذب.');
+    return lines.join('\n');
+  }
+
+  function renderReport(meta, sections) {
+    els.reportMeta.textContent = `${meta.time} · المصدر: ${meta.source}`;
+    els.reportBody.innerHTML = '';
+    for (const sec of sections) {
+      const wrap = document.createElement('div');
+      wrap.className = 'report-section';
+      const label = document.createElement('div');
+      label.className = 'report-label';
+      label.textContent = sec.label;
+      wrap.appendChild(label);
+      if (sec.kind === 'bullets') {
+        const ul = document.createElement('ul');
+        ul.className = 'report-bullets';
+        const items = sec.items && sec.items.length ? sec.items : ['—'];
+        for (const it of items) {
+          const li = document.createElement('li');
+          li.textContent = it;
+          ul.appendChild(li);
+        }
+        wrap.appendChild(ul);
+      } else {
+        const line = document.createElement('div');
+        line.className = sec.kind === 'verdict' ? 'report-verdict' : 'report-line';
+        line.textContent = sec.value;
+        wrap.appendChild(line);
+      }
+      els.reportBody.appendChild(wrap);
+    }
+  }
+
+  function openReport(reason) {
+    if (!els.reportModal) return;
+    const sections = buildReportSections();
+    const meta = {
+      time: `${new Date().toLocaleDateString('en-GB')} — ${formatTime()}`,
+      source: reportSourceLabel()
+    };
+    reportState.text = reportAsText(meta, sections);
+    renderReport(meta, sections);
+    if (els.reportCopyNote) els.reportCopyNote.textContent = '';
+    els.reportModal.classList.remove('hidden');
+    els.reportBody.scrollTop = 0;
+    if (reason) setStatus(`التقرير جاهز — ${reason}`);
+  }
+
+  function closeReport() {
+    if (els.reportModal) els.reportModal.classList.add('hidden');
+  }
+
+  async function copyReport() {
+    const text = reportState.text || '';
+    if (!text) return;
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        ok = document.execCommand('copy');
+      } catch (_) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+    }
+    if (els.reportCopyNote) {
+      els.reportCopyNote.textContent = ok ? 'اتنسخ ✓' : 'النسخ مش متاح هنا — حدد النص وانسخه بإيدك.';
+    }
+  }
+
+  function downloadReport() {
+    const text = reportState.text || '';
+    if (!text) return;
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bawatin-report-${Date.now()}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    if (els.reportCopyNote) els.reportCopyNote.textContent = 'اتنزّل كملف نصي ✓';
+  }
+
+  function maybeReportLiveSession() {
+    const liveFor = state.liveStartedAt ? (Date.now() - state.liveStartedAt) / 1000 : 0;
+    state.liveStartedAt = 0;
+    if (liveFor > 5) {
+      setTimeout(() => openReport('الجلسة المباشرة وقفت.'), 300);
+    }
+  }
+
   function switchToSim() {
     visionEngine.stopCamera(els.video);
     voiceEngine.stop();
@@ -2227,6 +2553,7 @@ html, body {
     applyCameraView();
     state.cameraOn = true;
     state.source = 'live';
+    if (!state.liveStartedAt) state.liveStartedAt = Date.now();
     els.rigCanvas.classList.add('hidden');
     els.video.classList.remove('hidden');
     els.overlay.classList.remove('hidden');
@@ -2248,6 +2575,7 @@ html, body {
         els.rigCanvas.classList.remove('hidden');
       }
       setStatus('تم إيقاف الكاميرا.');
+      if (!state.micOn) maybeReportLiveSession();
       return;
     }
 
@@ -2295,7 +2623,10 @@ html, body {
       voiceEngine.stop();
       state.micOn = false;
       els.btnMic.classList.remove('active-live');
-      if (!state.cameraOn) switchToSim();
+      if (!state.cameraOn) {
+        switchToSim();
+        maybeReportLiveSession();
+      }
       setStatus('تم إيقاف المايكروفون.');
       return;
     }
@@ -2305,6 +2636,7 @@ html, body {
       await voiceEngine.startMic();
       state.micOn = true;
       state.source = 'live';
+      if (!state.liveStartedAt) state.liveStartedAt = Date.now();
       els.btnMic.classList.add('active-live');
       els.btnSim.classList.remove('active-live');
       setStatus('المايكروفون يعمل — اتكلم عشان الرادار يقرأ نبرتك وتذبذب صوتك!');
@@ -2599,6 +2931,9 @@ html, body {
       : 'محلَّل';
     els.stageBadge.textContent = 'خلص تحليل الملف · النتيجة في كارت القرار';
     setStatus(`خلص تحليل الملف: ${notes.join(' · ')}. النتيجة ظاهرة في كارت القرار على اليسار.`);
+    setTimeout(() => {
+      if (!mediaState.analyzing && mediaState.analyzed) openReport('تحليل الملف خلص.');
+    }, 900);
   }
 
   async function startMediaPlayback(isAuto) {
@@ -3065,7 +3400,9 @@ html, body {
   if (els.btnFlip) els.btnFlip.addEventListener('click', flipCamera);
   els.btnMic.addEventListener('click', toggleMic);
   els.btnSim.addEventListener('click', () => {
+    const wasLive = state.source === 'live';
     switchToSim();
+    if (wasLive) maybeReportLiveSession();
     setStatus('وضع المحاكاة نشط — عدّل المؤشرات أو اختار سيناريو جاهز.');
   });
   els.btnTone.addEventListener('click', () => {
@@ -3089,6 +3426,19 @@ html, body {
   });
 
   els.mediaClear.addEventListener('click', clearMedia);
+
+  if (els.btnReport) els.btnReport.addEventListener('click', () => openReport('من كارت القرار.'));
+  if (els.reportClose) els.reportClose.addEventListener('click', closeReport);
+  if (els.reportCopy) els.reportCopy.addEventListener('click', copyReport);
+  if (els.reportTxt) els.reportTxt.addEventListener('click', downloadReport);
+  if (els.reportModal) {
+    els.reportModal.addEventListener('click', (e) => {
+      if (e.target === els.reportModal) closeReport();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.reportModal && !els.reportModal.classList.contains('hidden')) closeReport();
+  });
 
   els.mediaVideo.addEventListener('play', () => {
     els.mediaPlay.classList.add('hidden');
