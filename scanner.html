@@ -230,6 +230,26 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
     cam.srcObject = null;
   }
 
+  function actualFacing(s) {
+    try {
+      var t = s.getVideoTracks()[0];
+      if (!t) return '';
+      var st = t.getSettings ? t.getSettings() : {};
+      if (st.facingMode) return st.facingMode;
+      var k = labelKind(t.label);
+      return k || '';
+    } catch (e) { return ''; }
+  }
+
+  async function openWith(want) {
+    var cams = await listCams();
+    var tries = attemptsFor(want, cams);
+    for (var i = 0; i < tries.length; i++) {
+      try { return await navigator.mediaDevices.getUserMedia(tries[i].constraints); } catch (e) {}
+    }
+    return null;
+  }
+
   async function startCamera(want) {
     clearErr();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -240,32 +260,42 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
     btnStart.textContent = 'بيشغّل…';
     stopStream();
     await sleep(250);
-    var cams = await listCams();
-    var tries = attemptsFor(want, cams);
-    var lastErr = null;
-    for (var i = 0; i < tries.length; i++) {
-      try {
-        var s = await navigator.mediaDevices.getUserMedia(tries[i].constraints);
-        stream = s;
-        cam.srcObject = s;
-        try { await cam.play(); } catch (e) {}
-        facing = want;
-        cam.classList.toggle('mirror', want === 'user');
-        placeholder.style.display = 'none';
-        frame.style.display = 'block';
-        badge.style.display = 'block';
-        badge.textContent = want === 'environment' ? 'الكاميرا الخلفية' : 'الكاميرا الأمامية';
-        btnShoot.disabled = false;
-        btnFlip.disabled = false;
-        btnStart.textContent = 'إعادة تشغيل الكاميرا';
-        btnStart.disabled = false;
-        return true;
-      } catch (e) { lastErr = e; }
+    var s = await openWith(want);
+    if (!s) {
+      btnStart.disabled = false;
+      btnStart.textContent = 'تشغيل الكاميرا';
+      showErr('مش قادر أفتح الكاميرا. اقفل أي تطبيق تاني بيستخدمها وجرب تاني، أو ارفع صورة من الموبايل.');
+      return false;
     }
+    // الصلاحية اتأخدت دلوقتي، فالأسماء بقت ظاهرة: لو طلبنا الخلفية وفتحت الأمامية، نجرب الكاميرا الخلفية بالاسم
+    var actual = actualFacing(s);
+    if (want === 'environment' && actual === 'user') {
+      var cams = await listCams();
+      var rear = cams.filter(function (c) { return labelKind(c.label) === 'environment'; });
+      for (var i = 0; i < rear.length; i++) {
+        try {
+          var s2 = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: rear[i].deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+          s.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+          s = s2;
+          actual = actualFacing(s) || 'environment';
+          break;
+        } catch (e) {}
+      }
+    }
+    stream = s;
+    cam.srcObject = s;
+    try { await cam.play(); } catch (e) {}
+    facing = actual === 'user' ? 'user' : (actual === 'environment' ? 'environment' : want);
+    cam.classList.toggle('mirror', facing === 'user');
+    placeholder.style.display = 'none';
+    frame.style.display = 'block';
+    badge.style.display = 'block';
+    badge.textContent = facing === 'user' ? 'الكاميرا الأمامية' : 'الكاميرا الخلفية';
+    btnShoot.disabled = false;
+    btnFlip.disabled = false;
+    btnStart.textContent = 'إعادة تشغيل الكاميرا';
     btnStart.disabled = false;
-    btnStart.textContent = 'تشغيل الكاميرا';
-    showErr('مش قادر أفتح الكاميرا (' + (lastErr && lastErr.name ? lastErr.name : 'خطأ') + '). اقفل أي تطبيق تاني بيستخدم الكاميرا وجرب تاني، أو ارفع صورة من الموبايل.');
-    return false;
+    return true;
   }
 
   // ---------- analysis ----------
@@ -505,8 +535,7 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
   btnStart.addEventListener('click', function () { startCamera(facing === 'user' ? 'user' : 'environment'); });
   btnShoot.addEventListener('click', shoot);
   btnFlip.addEventListener('click', function () {
-    var next = facing === 'environment' ? 'user' : 'environment';
-    startCamera(next);
+    startCamera(facing === 'user' ? 'environment' : 'user');
   });
   fileInput.addEventListener('change', function () {
     var f = fileInput.files && fileInput.files[0];
