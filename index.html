@@ -1351,6 +1351,11 @@ html, body {
       this.mode = 'mic';
     }
 
+    async decode(arrayBuffer) {
+      this.ensureContext();
+      return await this.ctx.decodeAudioData(arrayBuffer);
+    }
+
     attachMediaElement(el) {
       // createMediaElementSource() may only be called ONCE per element,
       // so the node is cached per element and only reconnected afterwards.
@@ -2125,7 +2130,6 @@ html, body {
     if (els.mediaPlay) els.mediaPlay.classList.add('hidden');
     if (els.mediaBar) els.mediaBar.classList.add('hidden');
     if (els.stage) els.stage.classList.remove('media-mode');
-    mediaState.attached = false;
     els.stageBadge.textContent = 'معمل المحاكاة التفاعلي';
     renderPresets();
   }
@@ -2187,14 +2191,28 @@ html, body {
     }
   }
 
+  const clampN = (v, min, max) => Math.max(min, Math.min(max, v));
+
   const mediaState = {
     file: null,
     objectUrl: null,
     isVideo: false,
-    attached: false,
-    silentWarned: false,
-    startTime: 0
+    audio: null,        // { timeline, step, voice, duration }
+    faceSamples: [],
+    aggregateFace: null,
+    aggregateBody: null,
+    analyzing: false,
+    analyzed: false
   };
+
+  function avgOf(objs) {
+    const out = {};
+    const keys = Object.keys(objs[0]);
+    for (const k of keys) {
+      out[k] = objs.reduce((a, o) => a + (Number(o[k]) || 0), 0) / objs.length;
+    }
+    return out;
+  }
 
   function enterMediaMode() {
     visionEngine.stopCamera(els.video);
@@ -2219,39 +2237,232 @@ html, body {
     renderPresets();
   }
 
-  function attachVoiceToMedia() {
-    if (mediaState.attached && voiceEngine.active && voiceEngine.mediaEl === els.mediaVideo) return;
-    try {
-      voiceEngine.attachMediaElement(els.mediaVideo);
-      mediaState.attached = true;
-    } catch (err) {
-      mediaState.attached = false;
-      console.warn('voice attach failed', err);
+  /** Full-clip prosody pass over the decoded audio buffer (same DSP as the live engine). */
+  function analyzeAudioBuffer(audioBuf) {
+    const sr = audioBuf.sampleRate;
+    let data;
+    if (audioBuf.numberOfChannels > 1) {
+      const l = audioBuf.getChannelData(0);
+      const r = audioBuf.getChannelData(1);
+      data = new Float32Array(l.length);
+      for (let i = 0; i < l.length; i++) data[i] = (l[i] + r[i]) / 2;
+    } else {
+      data = audioBuf.getChannelData(0);
     }
+
+    const win = 2048;
+    const hop = Math.max(256, Math.round(sr / 20)); // 50 ms frames
+    const pitchHist = [];
+    const speechFrames = [];
+    let onsets = [];
+    let lastPeak = -1;
+    let lastEnergy = 0;
+
+    const timeline = [];
+    const speaking = [];
+
+    for (let start = 0; start + win <= data.length; start += hop) {
+      const t = start / sr;
+      const slice = data.subarray(start, start + win);
+      const est = voiceEngine.estimatePitch(slice, sr);
+      const rawEnergy = clampN(((est.rms - 0.008) / 0.22) * 100, 0, 100);
+      const isSpeaking = rawEnergy > 8;
+
+      speechFrames.push(isSpeaking ? 1 : 0);
+      if (speechFrames.length > 50) speechFrames.shift();
+
+      const rise = rawEnergy - lastEnergy;
+      if (isSpeaking && rise > 9 && t - lastPeak > 0.12) {
+        onsets.push(t);
+        lastPeak = t;
+      }
+      lastEnergy = rawEnergy;
+      onsets = onsets.filter((x) => t - x < 4);
+
+      if (est.pitch > 70 && est.pitch < 360) {
+        pitchHist.push(est.pitch);
+        if (pitchHist.length > 45) pitchHist.shift();
+      }
+
+      let tremor = 0;
+      if (pitchHist.length >= 6) {
+        let sumDiff = 0;
+        let meanPitch = 0;
+        for (let i = 0; i < pitchHist.length; i++) {
+          meanPitch += pitchHist[i];
+          if (i > 0) sumDiff += Math.abs(pitchHist[i] - pitchHist[i - 1]);
+        }
+        meanPitch /= pitchHist.length;
+        const avgStep = sumDiff / (pitchHist.length - 1);
+        tremor = clampN(((avgStep / (meanPitch || 150)) - 0.015) / 0.14 * 100, 0, 100);
+      }
+
+      let pauseRatio = 25;
+      if (speechFrames.length > 10) {
+        pauseRatio = (1 - speechFrames.reduce((a, b) => a + b, 0) / speechFrames.length) * 100;
+      }
+
+      const sps = onsets.length / 4;
+      const pace = clampN((sps / 5.5) * 100, 0, 100);
+      const pitch = pitchHist.length ? pitchHist[pitchHist.length - 1] : 165;
+
+      const frame = { pitch, energy: rawEnergy, tremor, pace, pauses: pauseRatio };
+      timeline.push(frame);
+      if (isSpeaking) speaking.push(frame);
+    }
+
+    if (!timeline.length) return null;
+    const pool = speaking.length ? speaking : timeline;
+    return {
+      timeline,
+      step: hop / sr,
+      duration: audioBuf.duration,
+      speakingRatio: speaking.length / timeline.length,
+      voice: {
+        pitch: avgOf(pool.map((f) => ({ p: f.pitch }))).p,
+        energy: avgOf(pool.map((f) => ({ e: f.energy }))).e,
+        tremor: avgOf(pool.map((f) => ({ t: f.tremor }))).t,
+        pace: avgOf(pool.map((f) => ({ c: f.pace }))).c,
+        pauses: avgOf(pool.map((f) => ({ u: f.pauses }))).u
+      }
+    };
+  }
+
+  function seekVideo(videoEl, t) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        videoEl.removeEventListener('seeked', finish);
+        resolve();
+      };
+      videoEl.addEventListener('seeked', finish);
+      try {
+        videoEl.currentTime = t;
+      } catch (_) {
+        finish();
+      }
+      setTimeout(finish, 1500);
+    });
+  }
+
+  /** Samples frames across the clip and runs the existing MediaPipe face/body pipeline on them. */
+  async function analyzeMediaFrames(videoEl) {
+    const dur = videoEl.duration;
+    if (!isFinite(dur) || dur <= 0) return [];
+    const st = await visionEngine.initModels();
+    if (st !== 'ready') return [];
+
+    const wasPlaying = !videoEl.paused;
+    const resumeAt = videoEl.currentTime;
+    try { videoEl.pause(); } catch (_) {}
+
+    const count = Math.min(8, Math.max(3, Math.round(dur / 1.2)));
+    const samples = [];
+    for (let i = 0; i < count; i++) {
+      const t = Math.min(Math.max(dur - 0.06, 0), (dur * (i + 0.5)) / count);
+      await seekVideo(videoEl, t);
+      visionEngine.lastVideoTime = -1;
+      try {
+        const det = visionEngine.detectVideoFrame(videoEl, els.overlay);
+        if (det && (det.face || det.body)) samples.push({ t, face: det.face, body: det.body });
+      } catch (err) {
+        console.warn('frame detect failed', err);
+      }
+    }
+
+    if (wasPlaying) {
+      try {
+        videoEl.currentTime = resumeAt;
+        await videoEl.play();
+      } catch (_) {}
+    }
+    return samples;
+  }
+
+  function applyAggregate() {
+    if (mediaState.audio && mediaState.audio.voice) {
+      Object.assign(state.voice, mediaState.audio.voice);
+    }
+    if (mediaState.aggregateFace) Object.assign(state.face, mediaState.aggregateFace);
+    if (mediaState.aggregateBody) Object.assign(state.body, mediaState.aggregateBody);
+  }
+
+  async function analyzeMediaFile(file) {
+    mediaState.analyzing = true;
+    mediaState.analyzed = false;
+    const notes = [];
+
+    try {
+      const ab = await file.arrayBuffer();
+      const audioBuf = await voiceEngine.decode(ab);
+      const res = analyzeAudioBuffer(audioBuf);
+      if (res) {
+        mediaState.audio = res;
+        Object.assign(state.voice, res.voice);
+        renderAnalysis(true);
+        notes.push(`صوت ${res.duration.toFixed(1)} ثانية`);
+        setStatus(
+          `اتحلل الصوت من الملف (${res.duration.toFixed(0)} ثانية). النتيجة ظاهرة في كارت القرار — دوس ▶ تتفرج والقراءة بتتحدّث مع الفيديو.`
+        );
+      }
+    } catch (err) {
+      console.warn('audio decode failed', err);
+      mediaState.audio = null;
+      notes.push('مفيش مسار صوت واضح');
+    }
+
+    if (mediaState.isVideo) {
+      setStatus('بيتم تجهيز تحليل الوش ولغة الجسد من الفيديو…');
+      try {
+        const samples = await analyzeMediaFrames(els.mediaVideo);
+        mediaState.faceSamples = samples;
+        const faces = samples.filter((s) => s.face);
+        const bodies = samples.filter((s) => s.body);
+        if (faces.length) mediaState.aggregateFace = avgOf(faces.map((s) => s.face));
+        if (bodies.length) mediaState.aggregateBody = avgOf(bodies.map((s) => s.body));
+        notes.push(
+          faces.length
+            ? `وش في ${faces.length} من ${samples.length} إطار`
+            : 'مفيش وش واضح في الفيديو'
+        );
+      } catch (err) {
+        console.warn('frame analysis failed', err);
+        notes.push('تحليل الوش مش متاح دلوقتي');
+      }
+    }
+
+    applyAggregate();
+    renderAnalysis(true);
+    mediaState.analyzing = false;
+    mediaState.analyzed = true;
+
+    els.mediaProgress.textContent = mediaState.audio
+      ? `${mediaState.audio.duration.toFixed(1)} ث · محلَّل`
+      : 'محلَّل';
+    els.stageBadge.textContent = 'خلص تحليل الملف · النتيجة في كارت القرار';
+    setStatus(`خلص تحليل الملف: ${notes.join(' · ')}. النتيجة ظاهرة في كارت القرار على اليسار.`);
   }
 
   async function startMediaPlayback(isAuto) {
     if (!mediaState.objectUrl) return;
-    attachVoiceToMedia();
-
     try {
       await els.mediaVideo.play();
       els.mediaPlay.classList.add('hidden');
-      mediaState.startTime = performance.now();
-      mediaState.silentWarned = false;
       els.stageBadge.textContent = mediaState.isVideo
-        ? 'تحليل ملف · صوت + وش + جسم'
-        : 'تحليل ملف · نبرة الصوت';
+        ? 'تشغيل الملف · القراءة بتتحدّث مع الفيديو'
+        : 'تشغيل الملف الصوتي';
       setStatus(
-        mediaState.isVideo
-          ? 'بيتم التحليل من الفيديو دلوقتي — النتيجة بتتحدّث لحظة بلحظة في كارت القرار على اليسار.'
-          : 'بيتم تحليل نبرة الصوت من الملف دلوقتي — النتيجة في كارت القرار على اليسار.'
+        mediaState.analyzed
+          ? 'الملف شغال — القراءة بتتحدّث مع ثانية الفيديو، والخلاصة ظاهرة في كارت القرار.'
+          : 'الملف شغال — التحليل شغال في الخلفية والنتيجة هتظهر في كارت القرار.'
       );
     } catch (err) {
       els.mediaPlay.classList.remove('hidden');
       setStatus(
         isAuto
-          ? 'الملف اتحمّل. دوس ▶ في منتصف الفيديو عشان يبدأ التشغيل والتحليل (المتصفح بيمنع التشغيل التلقائي).'
+          ? 'الملف اتحمّل. دوس ▶ في منتصف الفيديو عشان يشتغل (المتصفح بيمنع التشغيل التلقائي).'
           : `المتصفح رفض التشغيل: ${(err && err.message) || 'دوس ▶ تاني'}. جرّب تدوس ▶ في منتصف الفيديو.`
       );
     }
@@ -2260,8 +2471,6 @@ html, body {
   function stopMediaPlayback() {
     if (!els.mediaVideo) return;
     try { els.mediaVideo.pause(); } catch (_) {}
-    try { voiceEngine.stop(); } catch (_) {}
-    mediaState.attached = false;
     els.mediaPlay.classList.remove('hidden');
   }
 
@@ -2277,6 +2486,11 @@ html, body {
     }
     mediaState.file = null;
     mediaState.isVideo = false;
+    mediaState.audio = null;
+    mediaState.faceSamples = [];
+    mediaState.aggregateFace = null;
+    mediaState.aggregateBody = null;
+    mediaState.analyzed = false;
     els.mediaVideo.classList.add('hidden');
     els.stage.classList.remove('media-mode');
     els.mediaBar.classList.add('hidden');
@@ -2306,34 +2520,30 @@ html, body {
     mediaState.file = file;
     mediaState.isVideo = isVideo;
     mediaState.objectUrl = URL.createObjectURL(file);
+    mediaState.audio = null;
+    mediaState.faceSamples = [];
+    mediaState.aggregateFace = null;
+    mediaState.aggregateBody = null;
+    mediaState.analyzed = false;
 
     enterMediaMode();
 
     els.mediaVideo.src = mediaState.objectUrl;
     try { els.mediaVideo.load(); } catch (_) {}
     els.mediaName.textContent = `${name} · ${(file.size / 1048576).toFixed(1)} MB`;
-    els.mediaProgress.textContent = 'جاهز';
+    els.mediaProgress.textContent = 'بيتم التحليل…';
     els.mediaPlay.classList.remove('hidden');
+    setStatus(`الملف اتحمّل (${name}). بيتم تحليل الملف كله دلوقتي…`);
 
-    setStatus(
-      isVideo
-        ? `الملف جاهز (${name}). دوس ▶ عشان يبدأ التشغيل وتحليل الصوت والوش ولغة الجسد.`
-        : `الملف جاهز (${name}). دوس ▶ عشان يبدأ تحليل نبرة الصوت.`
-    );
-
-    if (isVideo) {
-      visionEngine
-        .initModels()
-        .then((st) => {
-          if (state.source === 'media' && st === 'ready') {
-            els.stageBadge.textContent = 'تحليل ملف · تتبع الوش والجسم نشط';
-          }
-        })
-        .catch(() => {});
-    }
-
-    // Try to start immediately; if the browser blocks autoplay the ▶ button stays.
+    // Try to start straight away; if the browser blocks autoplay the ▶ button stays.
     startMediaPlayback(true);
+
+    // Full-file analysis (voice track + sampled video frames) runs in the background.
+    analyzeMediaFile(file).catch((err) => {
+      console.warn('media analysis failed', err);
+      mediaState.analyzing = false;
+      setStatus(`تعذر تحليل الملف: ${(err && err.message) || 'خطأ غير معروف'}.`);
+    });
   }
 
   // Expressive live SVG-like Canvas Rig (for Simulation Mode & visual clarity)
@@ -2624,16 +2834,44 @@ html, body {
       !els.mediaVideo.ended;
 
     if (mediaPlaying) {
+      const now = els.mediaVideo.currentTime;
+
+      // Voice values follow the pre-computed prosody timeline of the file.
+      const tl = mediaState.audio && mediaState.audio.timeline;
+      if (tl && tl.length) {
+        let idx = Math.floor(now / mediaState.audio.step);
+        if (idx < 0) idx = 0;
+        if (idx >= tl.length) idx = tl.length - 1;
+        const f = tl[idx];
+        state.voice.pitch = f.pitch;
+        state.voice.energy = f.energy;
+        state.voice.tremor = f.tremor;
+        state.voice.pace = f.pace;
+        state.voice.pauses = f.pauses;
+      }
+
+      // Face/body: live tracking when the models are up, else the sampled frames.
       if (mediaState.isVideo) {
-        const det = visionEngine.detectVideoFrame(els.mediaVideo, els.overlay);
-        if (det) {
-          if (det.face) state.face = det.face;
-          if (det.body) state.body = det.body;
+        if (visionEngine.status === 'ready') {
+          const det = visionEngine.detectVideoFrame(els.mediaVideo, els.overlay);
+          if (det) {
+            if (det.face) state.face = det.face;
+            if (det.body) state.body = det.body;
+          }
+        } else if (mediaState.faceSamples.length) {
+          let best = mediaState.faceSamples[0];
+          for (const s of mediaState.faceSamples) {
+            if (s.t <= now + 0.05) best = s;
+            else break;
+          }
+          if (best.face) Object.assign(state.face, best.face);
+          if (best.body) Object.assign(state.body, best.body);
         }
       }
+
       const dur = els.mediaVideo.duration;
       if (isFinite(dur) && dur > 0) {
-        els.mediaProgress.textContent = `${els.mediaVideo.currentTime.toFixed(1)} / ${dur.toFixed(1)} ث`;
+        els.mediaProgress.textContent = `${now.toFixed(1)} / ${dur.toFixed(1)} ث`;
       }
     }
 
@@ -2644,17 +2882,6 @@ html, body {
       state.voice.tremor = vm.tremor;
       state.voice.pace = vm.pace;
       state.voice.pauses = vm.pauses;
-    }
-
-    if (
-      mediaPlaying &&
-      !mediaState.silentWarned &&
-      mediaState.isVideo &&
-      performance.now() - mediaState.startTime > 4000 &&
-      state.voice.energy < 1.2
-    ) {
-      mediaState.silentWarned = true;
-      setStatus('الفيديو شغال، لكن مفيش صوت مسموع فيه — التحليل شغال على الوش ولغة الجسد، ولو فيه كلام هيظهر أول ما يوصل.');
     }
 
     if (frameCount % 6 === 0 && (state.cameraOn || voiceEngine.active || mediaPlaying)) {
@@ -2708,7 +2935,6 @@ html, body {
 
   els.mediaVideo.addEventListener('play', () => {
     els.mediaPlay.classList.add('hidden');
-    attachVoiceToMedia();
   });
 
   els.mediaVideo.addEventListener('pause', () => {
@@ -2716,14 +2942,15 @@ html, body {
   });
 
   els.mediaVideo.addEventListener('ended', () => {
-    // Freeze the last analysed values so the verdict stays on screen.
-    try { voiceEngine.stop(); } catch (_) {}
-    mediaState.attached = false;
+    // Back to the whole-file verdict when playback finishes.
+    applyAggregate();
     els.mediaPlay.classList.remove('hidden');
-    els.stageBadge.textContent = 'خلص الملف · النتيجة النهائية';
-    els.mediaProgress.textContent = 'خلص';
+    els.stageBadge.textContent = 'خلص الملف · خلاصة الملف كله';
+    if (isFinite(els.mediaVideo.duration)) {
+      els.mediaProgress.textContent = `${els.mediaVideo.duration.toFixed(1)} ث · محلَّل`;
+    }
     renderAnalysis(true);
-    setStatus('خلص الملف — النتيجة ظاهرة في كارت القرار على اليسار.');
+    setStatus('خلص الملف — دي خلاصة الملف كله في كارت القرار على اليسار.');
   });
 
   els.mediaVideo.addEventListener('error', () => {
