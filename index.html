@@ -236,6 +236,72 @@ html, body {
   display: block;
 }
 
+/* Uploaded-file stage */
+.stage.media-mode video.media-el,
+.stage.media-mode canvas.overlay {
+  transform: none;
+  object-fit: contain;
+}
+
+.play-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(14, 13, 11, 0.58);
+  border: 0;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.play-overlay .play-glyph {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--amber);
+  color: #16130f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.55rem;
+  line-height: 1;
+  padding-right: 3px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.play-overlay .play-label {
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.media-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.media-bar .media-name {
+  font-weight: 600;
+  color: var(--ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-bar .spacer {
+  flex: 1 1 auto;
+}
+
 .stage-badge {
   position: absolute;
   bottom: 10px;
@@ -590,14 +656,24 @@ html, body {
 
         <div id="status-line" class="status-line" aria-live="polite"></div>
 
-        <div class="stage">
+        <div class="stage" id="stage">
           <video id="cam-video" class="hidden" autoplay playsinline muted></video>
+          <video id="media-video" class="hidden media-el" playsinline preload="metadata" controls></video>
           <canvas id="cam-overlay" class="overlay hidden"></canvas>
           <canvas id="rig-canvas" class="rig" aria-label="نموذج تفاعلي لتعبيرات الوجه والجسد"></canvas>
+          <button type="button" id="media-play" class="play-overlay hidden" aria-label="تشغيل الملف وبدء التحليل">
+            <span class="play-glyph">▶</span>
+            <span class="play-label">دوس لتشغيل الملف وبدء التحليل</span>
+          </button>
           <span id="stage-badge" class="stage-badge">معمل المحاكاة التفاعلي</span>
         </div>
 
-        <video id="media-preview" class="hidden" controls style="width:100%;margin-top:10px;border-radius:8px;max-height:180px;"></video>
+        <div id="media-bar" class="media-bar hidden">
+          <span id="media-name" class="media-name mono"></span>
+          <span class="spacer"></span>
+          <span id="media-progress" class="mono"></span>
+          <button type="button" id="media-clear" class="chip">إزالة الملف</button>
+        </div>
 
         <div class="audio-strip">
           <div class="audio-head">
@@ -1276,15 +1352,34 @@ html, body {
     }
 
     attachMediaElement(el) {
-      this.stop();
+      // createMediaElementSource() may only be called ONCE per element,
+      // so the node is cached per element and only reconnected afterwards.
+      this.detachNodes();
       this.ensureContext();
       this.mediaEl = el;
-      this.sourceNode = this.ctx.createMediaElementSource(el);
+      if (!this.mediaSourceCache || this.mediaSourceCache.el !== el) {
+        this.mediaSourceCache = { el: el, node: this.ctx.createMediaElementSource(el) };
+      }
+      this.sourceNode = this.mediaSourceCache.node;
       this.sourceNode.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
       this.resetHistory();
       this.active = true;
       this.mode = 'media';
+    }
+
+    detachNodes() {
+      if (this.sourceNode) {
+        try { this.sourceNode.disconnect(); } catch (_) {}
+        this.sourceNode = null;
+      }
+      if (this.analyser) {
+        try { this.analyser.disconnect(); } catch (_) {}
+      }
+      if (this.stream) {
+        this.stream.getTracks().forEach((t) => t.stop());
+        this.stream = null;
+      }
     }
 
     stop() {
@@ -1828,7 +1923,13 @@ html, body {
     btnTone: $('btn-tone'),
     fileInput: $('file-input'),
     btnUpload: $('btn-upload'),
-    mediaPreview: $('media-preview'),
+    stage: document.getElementById('stage'),
+    mediaVideo: $('media-video'),
+    mediaPlay: $('media-play'),
+    mediaBar: $('media-bar'),
+    mediaName: $('media-name'),
+    mediaProgress: $('media-progress'),
+    mediaClear: $('media-clear'),
     statusLine: $('status-line'),
     video: $('cam-video'),
     overlay: $('cam-overlay'),
@@ -2017,8 +2118,14 @@ html, body {
     els.btnCamera.classList.remove('active-live');
     els.btnMic.classList.remove('active-live');
     els.btnSim.classList.add('active-live');
-    els.mediaPreview.classList.add('hidden');
-    els.mediaPreview.pause();
+    if (els.mediaVideo) {
+      try { els.mediaVideo.pause(); } catch (_) {}
+      els.mediaVideo.classList.add('hidden');
+    }
+    if (els.mediaPlay) els.mediaPlay.classList.add('hidden');
+    if (els.mediaBar) els.mediaBar.classList.add('hidden');
+    if (els.stage) els.stage.classList.remove('media-mode');
+    mediaState.attached = false;
     els.stageBadge.textContent = 'معمل المحاكاة التفاعلي';
     renderPresets();
   }
@@ -2080,25 +2187,153 @@ html, body {
     }
   }
 
+  const mediaState = {
+    file: null,
+    objectUrl: null,
+    isVideo: false,
+    attached: false,
+    silentWarned: false,
+    startTime: 0
+  };
+
+  function enterMediaMode() {
+    visionEngine.stopCamera(els.video);
+    state.cameraOn = false;
+    state.micOn = false;
+    state.source = 'media';
+    els.video.classList.add('hidden');
+    els.rigCanvas.classList.add('hidden');
+    els.mediaVideo.classList.remove('hidden');
+    els.stage.classList.add('media-mode');
+    els.mediaBar.classList.remove('hidden');
+    els.btnCamera.classList.remove('active-live');
+    els.btnMic.classList.remove('active-live');
+    els.btnSim.classList.remove('active-live');
+    if (mediaState.isVideo) {
+      els.overlay.classList.remove('hidden');
+      els.stageBadge.textContent = 'تحليل ملف مرفوع';
+    } else {
+      els.overlay.classList.add('hidden');
+      els.stageBadge.textContent = 'تحليل ملف صوتي';
+    }
+    renderPresets();
+  }
+
+  function attachVoiceToMedia() {
+    if (mediaState.attached && voiceEngine.active && voiceEngine.mediaEl === els.mediaVideo) return;
+    try {
+      voiceEngine.attachMediaElement(els.mediaVideo);
+      mediaState.attached = true;
+    } catch (err) {
+      mediaState.attached = false;
+      console.warn('voice attach failed', err);
+    }
+  }
+
+  async function startMediaPlayback(isAuto) {
+    if (!mediaState.objectUrl) return;
+    attachVoiceToMedia();
+
+    try {
+      await els.mediaVideo.play();
+      els.mediaPlay.classList.add('hidden');
+      mediaState.startTime = performance.now();
+      mediaState.silentWarned = false;
+      els.stageBadge.textContent = mediaState.isVideo
+        ? 'تحليل ملف · صوت + وش + جسم'
+        : 'تحليل ملف · نبرة الصوت';
+      setStatus(
+        mediaState.isVideo
+          ? 'بيتم التحليل من الفيديو دلوقتي — النتيجة بتتحدّث لحظة بلحظة في كارت القرار على اليسار.'
+          : 'بيتم تحليل نبرة الصوت من الملف دلوقتي — النتيجة في كارت القرار على اليسار.'
+      );
+    } catch (err) {
+      els.mediaPlay.classList.remove('hidden');
+      setStatus(
+        isAuto
+          ? 'الملف اتحمّل. دوس ▶ في منتصف الفيديو عشان يبدأ التشغيل والتحليل (المتصفح بيمنع التشغيل التلقائي).'
+          : `المتصفح رفض التشغيل: ${(err && err.message) || 'دوس ▶ تاني'}. جرّب تدوس ▶ في منتصف الفيديو.`
+      );
+    }
+  }
+
+  function stopMediaPlayback() {
+    if (!els.mediaVideo) return;
+    try { els.mediaVideo.pause(); } catch (_) {}
+    try { voiceEngine.stop(); } catch (_) {}
+    mediaState.attached = false;
+    els.mediaPlay.classList.remove('hidden');
+  }
+
+  function clearMedia() {
+    stopMediaPlayback();
+    try {
+      els.mediaVideo.removeAttribute('src');
+      els.mediaVideo.load();
+    } catch (_) {}
+    if (mediaState.objectUrl) {
+      URL.revokeObjectURL(mediaState.objectUrl);
+      mediaState.objectUrl = null;
+    }
+    mediaState.file = null;
+    mediaState.isVideo = false;
+    els.mediaVideo.classList.add('hidden');
+    els.stage.classList.remove('media-mode');
+    els.mediaBar.classList.add('hidden');
+    els.mediaPlay.classList.add('hidden');
+    switchToSim();
+    setStatus('اتشال الملف. رجعنا لوضع المحاكاة.');
+  }
+
   function handleFileUpload(file) {
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    switchToSim();
-    state.source = 'media';
-    els.btnSim.classList.remove('active-live');
-    els.mediaPreview.src = url;
-    els.mediaPreview.classList.remove('hidden');
+    const name = file.name || 'ملف';
+    const isVideo =
+      (file.type || '').startsWith('video/') ||
+      /\.(mp4|m4v|mov|webm|mkv|3gp|ogv|avi)$/i.test(name);
+    const isAudio =
+      (file.type || '').startsWith('audio/') ||
+      /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|weba)$/i.test(name);
 
-    if (file.type.startsWith('audio/') || file.type.startsWith('video/')) {
-      try {
-        voiceEngine.attachMediaElement(els.mediaPreview);
-        state.micOn = true;
-        els.mediaPreview.play().catch(() => {});
-        setStatus(`جاري تحليل نبرة الصوت من الملف: ${file.name}`);
-      } catch (err) {
-        setStatus(`تم تحميل الملف، لكن تعذر تحليل الصوت: ${err.message}`);
-      }
+    if (!isVideo && !isAudio) {
+      setStatus(`الملف "${name}" مش صوت ولا فيديو. اختار ملف mp4 أو mov أو mp3 أو wav.`);
+      return;
     }
+
+    stopMediaPlayback();
+    if (mediaState.objectUrl) URL.revokeObjectURL(mediaState.objectUrl);
+
+    mediaState.file = file;
+    mediaState.isVideo = isVideo;
+    mediaState.objectUrl = URL.createObjectURL(file);
+
+    enterMediaMode();
+
+    els.mediaVideo.src = mediaState.objectUrl;
+    try { els.mediaVideo.load(); } catch (_) {}
+    els.mediaName.textContent = `${name} · ${(file.size / 1048576).toFixed(1)} MB`;
+    els.mediaProgress.textContent = 'جاهز';
+    els.mediaPlay.classList.remove('hidden');
+
+    setStatus(
+      isVideo
+        ? `الملف جاهز (${name}). دوس ▶ عشان يبدأ التشغيل وتحليل الصوت والوش ولغة الجسد.`
+        : `الملف جاهز (${name}). دوس ▶ عشان يبدأ تحليل نبرة الصوت.`
+    );
+
+    if (isVideo) {
+      visionEngine
+        .initModels()
+        .then((st) => {
+          if (state.source === 'media' && st === 'ready') {
+            els.stageBadge.textContent = 'تحليل ملف · تتبع الوش والجسم نشط';
+          }
+        })
+        .catch(() => {});
+    }
+
+    // Try to start immediately; if the browser blocks autoplay the ▶ button stays.
+    startMediaPlayback(true);
   }
 
   // Expressive live SVG-like Canvas Rig (for Simulation Mode & visual clarity)
@@ -2382,6 +2617,26 @@ html, body {
       }
     }
 
+    const mediaPlaying =
+      state.source === 'media' &&
+      !!mediaState.file &&
+      !els.mediaVideo.paused &&
+      !els.mediaVideo.ended;
+
+    if (mediaPlaying) {
+      if (mediaState.isVideo) {
+        const det = visionEngine.detectVideoFrame(els.mediaVideo, els.overlay);
+        if (det) {
+          if (det.face) state.face = det.face;
+          if (det.body) state.body = det.body;
+        }
+      }
+      const dur = els.mediaVideo.duration;
+      if (isFinite(dur) && dur > 0) {
+        els.mediaProgress.textContent = `${els.mediaVideo.currentTime.toFixed(1)} / ${dur.toFixed(1)} ث`;
+      }
+    }
+
     if (voiceEngine.active) {
       const vm = voiceEngine.update();
       state.voice.pitch = vm.pitch;
@@ -2391,7 +2646,18 @@ html, body {
       state.voice.pauses = vm.pauses;
     }
 
-    if (frameCount % 6 === 0 && (state.cameraOn || voiceEngine.active)) {
+    if (
+      mediaPlaying &&
+      !mediaState.silentWarned &&
+      mediaState.isVideo &&
+      performance.now() - mediaState.startTime > 4000 &&
+      state.voice.energy < 1.2
+    ) {
+      mediaState.silentWarned = true;
+      setStatus('الفيديو شغال، لكن مفيش صوت مسموع فيه — التحليل شغال على الوش ولغة الجسد، ولو فيه كلام هيظهر أول ما يوصل.');
+    }
+
+    if (frameCount % 6 === 0 && (state.cameraOn || voiceEngine.active || mediaPlaying)) {
       syncSliders();
       renderAnalysis(false);
     }
@@ -2430,6 +2696,40 @@ html, body {
   els.fileInput.addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) handleFileUpload(file);
+    e.target.value = '';
+  });
+
+  els.mediaPlay.addEventListener('click', (e) => {
+    e.preventDefault();
+    startMediaPlayback(false);
+  });
+
+  els.mediaClear.addEventListener('click', clearMedia);
+
+  els.mediaVideo.addEventListener('play', () => {
+    els.mediaPlay.classList.add('hidden');
+    attachVoiceToMedia();
+  });
+
+  els.mediaVideo.addEventListener('pause', () => {
+    if (!els.mediaVideo.ended) els.mediaPlay.classList.remove('hidden');
+  });
+
+  els.mediaVideo.addEventListener('ended', () => {
+    // Freeze the last analysed values so the verdict stays on screen.
+    try { voiceEngine.stop(); } catch (_) {}
+    mediaState.attached = false;
+    els.mediaPlay.classList.remove('hidden');
+    els.stageBadge.textContent = 'خلص الملف · النتيجة النهائية';
+    els.mediaProgress.textContent = 'خلص';
+    renderAnalysis(true);
+    setStatus('خلص الملف — النتيجة ظاهرة في كارت القرار على اليسار.');
+  });
+
+  els.mediaVideo.addEventListener('error', () => {
+    if (!mediaState.objectUrl) return;
+    els.mediaPlay.classList.remove('hidden');
+    setStatus('المتصفح مش قادر يقرا الملف ده. جرّب فيديو mp4 (H.264) أو صوت mp3.');
   });
 
   for (const [group, key, id, fmt] of SLIDER_MAP) {
