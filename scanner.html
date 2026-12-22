@@ -212,13 +212,18 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
       else if (!k) unnamed.push(c);
       else others.push(c);
     });
-    var order = named.concat(unnamed, want === 'environment' ? others.slice().reverse() : others);
-    var out = order.map(function (c) {
-      return { label: c.label || c.deviceId, constraints: { video: { deviceId: { exact: c.deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false } };
-    });
-    out.push({ label: 'facingMode exact ' + want, constraints: { video: { facingMode: { exact: want }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false } });
+    var out = [];
+    // الأسهل والأكثر أمانًا الأول: facingMode ideal، وبعده أي كاميرا.
+    // القيود الصارمة (exact) بتبقى آخر المحاولات لأنها بتعلّق على بعض أجهزة سامسونج.
     out.push({ label: 'facingMode ideal ' + want, constraints: { video: { facingMode: { ideal: want }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false } });
     out.push({ label: 'any camera', constraints: { video: true, audio: false } });
+    named.forEach(function (c) {
+      out.push({ label: 'named ' + (c.label || 'cam'), constraints: { video: { deviceId: { exact: c.deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false } });
+    });
+    unnamed.concat(others).forEach(function (c) {
+      out.push({ label: 'device ' + (c.label || c.deviceId), constraints: { video: { deviceId: { exact: c.deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false } });
+    });
+    out.push({ label: 'facingMode exact ' + want, constraints: { video: { facingMode: { exact: want }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false } });
     return out;
   }
 
@@ -241,13 +246,60 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
     } catch (e) { return ''; }
   }
 
-  async function openWith(want) {
-    var cams = await listCams();
+  function withTimeout(promise, ms, tag) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error('timeout:' + tag));
+      }, ms);
+      promise.then(function (v) { if (!done) { done = true; clearTimeout(timer); resolve(v); } },
+                   function (e) { if (!done) { done = true; clearTimeout(timer); reject(e); } });
+    });
+  }
+
+  async function permState() {
+    try {
+      if (!navigator.permissions || !navigator.permissions.query) return 'unknown';
+      var p = await navigator.permissions.query({ name: 'camera' });
+      return p.state;
+    } catch (e) { return 'unknown'; }
+  }
+
+  async function openWith(want, onStep) {
+    var cams = [];
+    try { cams = await withTimeout(listCams(), 4000, 'list'); } catch (e) { cams = []; }
     var tries = attemptsFor(want, cams);
+    var errs = [];
     for (var i = 0; i < tries.length; i++) {
-      try { return await navigator.mediaDevices.getUserMedia(tries[i].constraints); } catch (e) {}
+      if (onStep) onStep(i + 1, tries.length);
+      try {
+        var s = await withTimeout(navigator.mediaDevices.getUserMedia(tries[i].constraints), 8000, tries[i].label);
+        return { stream: s, errors: errs, label: tries[i].label };
+      } catch (e) {
+        errs.push(((e && e.name) || 'Error') + (e && e.message && e.message.indexOf('timeout:') === 0 ? '(timeout)' : ''));
+      }
     }
-    return null;
+    return { stream: null, errors: errs };
+  }
+
+  function cameraHelpMessage(errs, perm) {
+    var joined = (errs || []).join(', ');
+    var lines = [];
+    if (/NotAllowedError|Permission/i.test(joined) || perm === 'denied') {
+      lines.push('المتصفح قافل تصريح الكاميرا للموقع ده.');
+      lines.push('افتح علامة القفل 🔒 أو الأيقونة اللي جنب اللينك فوق → Permissions / أذونات → الكاميرا → Allow، وبعدين دوس «تشغيل الكاميرا» تاني.');
+    } else if (/NotFoundError|OverconstrainedError|DevicesNotFound/i.test(joined)) {
+      lines.push('مش لاقي كاميرا متاحة في المتصفح ده.');
+      lines.push('اقفل أي تطبيق تاني شغّال على الكاميرا (كاميرا، واتساب، فيديو) وجرب تاني، أو ارفع صورة من الموبايل.');
+    } else {
+      lines.push('الكاميرا مش بتستجيب على المتصفح ده (مفيش رد خلال 8 ثواني لكل محاولة).');
+      lines.push('اقفل أي تطبيق تاني شغّال على الكاميرا، واقفل التابات التانية اللي فتحت فيها الكاميرا، وبعدين دوس «تشغيل الكاميرا» تاني. لو فضلت واقفة، ارفع صورة من الموبايل وهتشتغل عادي.');
+    }
+    if (perm && perm !== 'unknown') lines.push('حالة التصريح في المتصفح: ' + (perm === 'granted' ? 'مسموح' : perm === 'denied' ? 'مقفول' : 'لسه بيتسأل') + '.');
+    if (errs && errs.length) lines.push('(تشخيص: ' + joined + ')');
+    return lines.join(' ');
   }
 
   async function startCamera(want) {
@@ -256,25 +308,44 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
       showErr('المتصفح ده مش بيدعم الكاميرا من الصفحة. استخدم «ارفع صورة من الموبايل».');
       return false;
     }
+    if (btnStart.disabled) return false;
     btnStart.disabled = true;
     btnStart.textContent = 'بيشغّل…';
     stopStream();
-    await sleep(250);
-    var s = await openWith(want);
-    if (!s) {
+    await sleep(200);
+
+    var settled = false;
+    var watchdog = setTimeout(function () {
+      if (settled) return;
+      settled = true;
       btnStart.disabled = false;
       btnStart.textContent = 'تشغيل الكاميرا';
-      showErr('مش قادر أفتح الكاميرا. اقفل أي تطبيق تاني بيستخدمها وجرب تاني، أو ارفع صورة من الموبايل.');
+      showErr('الكاميرا واقفة من غير رد. اقفل التطبيقات اللي بتستخدم الكاميرا (زي الكاميرا أو واتساب) واقفل التابات التانية، وبعدين دوس «تشغيل الكاميرا» تاني. وفي الحالة دي ارفع صورة من الموبايل وهتتحلل عادي.');
+    }, 26000);
+
+    var res = await openWith(want, function (i, n) {
+      if (!settled) btnStart.textContent = 'بحاول الكاميرا ' + i + '/' + n;
+    });
+
+    if (!res.stream) {
+      var perm = await permState();
+      if (!settled) { settled = true; clearTimeout(watchdog); }
+      btnStart.disabled = false;
+      btnStart.textContent = 'تشغيل الكاميرا';
+      showErr(cameraHelpMessage(res.errors, perm));
       return false;
     }
-    // الصلاحية اتأخدت دلوقتي، فالأسماء بقت ظاهرة: لو طلبنا الخلفية وفتحت الأمامية، نجرب الكاميرا الخلفية بالاسم
+
+    var s = res.stream;
+    // بعد ما الصلاحية تتأخد الأسماء بتبان: لو طلبنا الخلفية وفتحت الأمامية، نجرب الخلفية بالاسم
     var actual = actualFacing(s);
     if (want === 'environment' && actual === 'user') {
-      var cams = await listCams();
+      var cams = [];
+      try { cams = await withTimeout(listCams(), 4000, 'list2'); } catch (e) { cams = []; }
       var rear = cams.filter(function (c) { return labelKind(c.label) === 'environment'; });
       for (var i = 0; i < rear.length; i++) {
         try {
-          var s2 = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: rear[i].deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+          var s2 = await withTimeout(navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: rear[i].deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }), 8000, 'rear');
           s.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
           s = s2;
           actual = actualFacing(s) || 'environment';
@@ -282,9 +353,10 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
         } catch (e) {}
       }
     }
+
     stream = s;
     cam.srcObject = s;
-    try { await cam.play(); } catch (e) {}
+    try { await withTimeout(cam.play(), 2500, 'play'); } catch (e) {}
     facing = actual === 'user' ? 'user' : (actual === 'environment' ? 'environment' : want);
     cam.classList.toggle('mirror', facing === 'user');
     placeholder.style.display = 'none';
@@ -295,6 +367,7 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
     btnFlip.disabled = false;
     btnStart.textContent = 'إعادة تشغيل الكاميرا';
     btnStart.disabled = false;
+    if (!settled) { settled = true; clearTimeout(watchdog); }
     return true;
   }
 
@@ -553,7 +626,7 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
   });
 
   try { renderHistory(JSON.parse(localStorage.getItem(LAST_KEY) || '[]')); } catch (e) {}
-  window.__scanner = { analyzeSource: analyzeSource, evaluate: evaluate, measure: measure, PROFILES: PROFILES, guessProfile: guessProfile, startCamera: startCamera, shoot: shoot };
+  window.__scanner = { analyzeSource: analyzeSource, evaluate: evaluate, measure: measure, PROFILES: PROFILES, guessProfile: guessProfile, startCamera: startCamera, shoot: shoot, openWith: openWith, attemptsFor: attemptsFor };
 })();
 </script>
 </body>
