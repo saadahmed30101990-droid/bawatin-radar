@@ -1831,6 +1831,9 @@ html, body {
         this.statusMessage = this.poseLandmarker
           ? 'تم تشغيل تتبع الوجه + لغة الجسد'
           : 'تم تشغيل تتبع الوجه (بدون هيكل الجسم)';
+        if (typeof window.bawatinModelsReady === 'function') {
+          try { window.bawatinModelsReady(); } catch (_) {}
+        }
         return this.status;
       } catch (err) {
         console.warn('MediaPipe unavailable, using fallback mode:', err);
@@ -1840,24 +1843,102 @@ html, body {
       }
     }
 
-    async startCamera(videoEl, facing) {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('الكاميرا غير متاحة في هذا المتصفح أو النافذة.');
+    sleepMs(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    // أندرويد مابيسيبش الكاميرا فوراً بعد ما نقفلها؛ لو فتحنا الكاميرا التانية
+    // على طول بيفشل بـ NotReadableError ("Could not start video source").
+    async releasePreviousCamera(videoEl) {
+      const old = this.stream;
+      this.stream = null;
+      this.hasFace = false;
+      this.hasPose = false;
+      if (videoEl) {
+        try { videoEl.pause(); } catch (_) {}
+        videoEl.srcObject = null;
       }
-      this.stopCamera(videoEl);
-      const want = facing === 'environment' ? 'environment' : 'user';
-      let stream = null;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: want } },
-          audio: false
+      if (!old) return;
+      const tracks = old.getTracks();
+      if (!tracks.length) return;
+      await new Promise((resolve) => {
+        let left = tracks.length;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve();
+        };
+        const timer = setTimeout(finish, 700);
+        tracks.forEach((t) => {
+          t.onended = () => {
+            left -= 1;
+            if (left <= 0) finish();
+          };
+          try { t.stop(); } catch (_) {}
         });
-      } catch (err) {
-        // بعض هواتف أندرويد بتتجاهل facingMode أو بترفضه: نختار الكاميرا بالاسم.
-        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
-        stream = await this.startCameraByDevice(want);
+      });
+      // هدنة صغيرة كمان عشان الـ HAL بتاع الكاميرا يفضى
+      await this.sleepMs(300);
+    }
+
+    cameraLabelKind(label) {
+      const s = String(label || '');
+      if (/back|rear|environment|خلف|الخلفية/i.test(s)) return 'environment';
+      if (/front|user|facetime|أمام|الأمامية|الامامية/i.test(s)) return 'user';
+      return '';
+    }
+
+    // بنجهز محاولات التشغيل بالترتيب: الأول الكاميرا المطلوبة بالـ deviceId
+    // (ده اللي بيشتغل على أندرويد)، وبعدين اللي من غير اسم، وأخيراً facingMode.
+    async buildCameraAttempts(want) {
+      const wantRear = want === 'environment';
+      let cams = [];
+      try {
+        if (navigator.mediaDevices.enumerateDevices) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          cams = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
+        }
+      } catch (_) {
+        cams = [];
       }
-      this.facingUsed = this.readFacing(stream, want);
+
+      const named = cams.filter((c) => this.cameraLabelKind(c.label) === want);
+      const unnamed = cams.filter((c) => !this.cameraLabelKind(c.label));
+      const others = cams.filter((c) => this.cameraLabelKind(c.label) && this.cameraLabelKind(c.label) !== want);
+      const order = named.concat(unnamed, wantRear ? others.slice().reverse() : others);
+
+      const attempts = order.map((cam) => ({
+        label: cam.label || cam.deviceId,
+        kind: this.cameraLabelKind(cam.label),
+        constraints: {
+          video: { deviceId: { exact: cam.deviceId }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        }
+      }));
+
+      attempts.push({
+        label: wantRear ? 'facingMode environment (exact)' : 'facingMode user (exact)',
+        kind: want,
+        constraints: {
+          video: { facingMode: { exact: want }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        }
+      });
+      attempts.push({
+        label: wantRear ? 'facingMode environment (ideal)' : 'facingMode user (ideal)',
+        kind: want,
+        constraints: {
+          video: { facingMode: { ideal: want }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        }
+      });
+      return { attempts, cams };
+    }
+
+    async attachStream(videoEl, stream, facing) {
+      this.facingUsed = facing;
       this.stream = stream;
       videoEl.srcObject = stream;
       try {
@@ -1865,8 +1946,65 @@ html, body {
       } catch (playErr) {
         console.warn('Camera play() was blocked:', playErr);
       }
-      await this.initModels();
+      // النماذج بتحمّل في الخلفية عشان الكاميرا تظهر على طول
+      this.initModels().catch(() => {});
       return this.facingUsed;
+    }
+
+    async startCamera(videoEl, facing) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('الكاميرا غير متاحة في هذا المتصفح أو النافذة.');
+      }
+      const want = facing === 'environment' ? 'environment' : 'user';
+      await this.releasePreviousCamera(videoEl);
+
+      const { attempts, cams } = await this.buildCameraAttempts(want);
+
+      if (want === 'environment' && cams.length) {
+        const kinds = cams.map((c) => this.cameraLabelKind(c.label));
+        if (kinds.length && kinds.every((k) => k === 'user')) {
+          throw new Error('مفيش كاميرا خلفية على الجهاز ده — الكاميرا الأمامية بس المتاحة.');
+        }
+      }
+
+      let lastErr = null;
+      let wrongLens = null; // اشتغلت بس على الكاميرا التانية: بنحتفظ بيها كخطة أخيرة
+
+      for (let i = 0; i < attempts.length; i++) {
+        const att = attempts[i];
+        const isLast = i === attempts.length - 1;
+        for (let retry = 0; retry < 2; retry++) {
+          try {
+            const stream = await navigator.mediaDevices.getUserMedia(att.constraints);
+            const got = this.readFacing(stream, att.kind || want);
+            const wrong = want === 'environment' ? got === 'user' : got === 'environment';
+            if (wrong && !isLast) {
+              if (!wrongLens) wrongLens = stream;
+              else stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+              break; // جرّب الكاميرا اللي بعدها
+            }
+            if (wrongLens) {
+              wrongLens.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+              wrongLens = null;
+            }
+            return await this.attachStream(videoEl, stream, got);
+          } catch (err) {
+            lastErr = err;
+            if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
+            if (err && (err.name === 'NotReadableError' || err.name === 'AbortError' || err.name === 'TrackStartError')) {
+              // الكاميرا لسه مشغولة: نستنى ونعيد نفس المحاولة مرة واحدة
+              await this.sleepMs(600);
+              continue;
+            }
+            break; // OverconstrainedError / NotFoundError: المحاولة اللي بعدها
+          }
+        }
+      }
+
+      if (wrongLens) {
+        return await this.attachStream(videoEl, wrongLens, this.readFacing(wrongLens, want === 'environment' ? 'user' : 'environment'));
+      }
+      throw lastErr || new Error('مفيش كاميرا متاحة على الجهاز ده.');
     }
 
     readFacing(stream, fallback) {
@@ -1876,25 +2014,10 @@ html, body {
         if (settings.facingMode === 'environment' || settings.facingMode === 'user') {
           return settings.facingMode;
         }
+        const kind = this.cameraLabelKind(track && track.label);
+        if (kind) return kind;
       } catch (_) {}
       return fallback;
-    }
-
-    async startCameraByDevice(facing) {
-      if (!navigator.mediaDevices.enumerateDevices) {
-        throw new Error('مفيش كاميرا متاحة على الجهاز ده.');
-      }
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const cams = devices.filter((d) => d.kind === 'videoinput');
-      if (!cams.length) throw new Error('مفيش كاميرا متاحة على الجهاز ده.');
-      const wantRear = facing === 'environment';
-      const re = wantRear ? /back|rear|environment|خلف/i : /front|user|facetime|fac|أمام/i;
-      const match = cams.find((c) => re.test(c.label || ''));
-      const pick = match || (cams.length > 1 ? cams[cams.length - 1] : cams[0]);
-      return navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: pick.deviceId }, width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false
-      });
     }
 
     stopCamera(videoEl) {
@@ -2545,6 +2668,12 @@ html, body {
     }
   }
 
+  window.bawatinModelsReady = function () {
+    if (!state.cameraOn) return;
+    els.stageBadge.textContent = cameraBadge();
+    if (visionEngine.statusMessage) setStatus(visionEngine.statusMessage);
+  };
+
   function cameraBadge() {
     return visionEngine.status === 'ready'
       ? `${facingLabel(state.facing)} · تتبع نشط`
@@ -2553,7 +2682,12 @@ html, body {
 
   async function startCameraWithFacing(facing) {
     state.facing = facing;
-    await visionEngine.startCamera(els.video, facing);
+    state.cameraStarting = true;
+    try {
+      await visionEngine.startCamera(els.video, facing);
+    } finally {
+      state.cameraStarting = false;
+    }
     if (visionEngine.facingUsed) state.facing = visionEngine.facingUsed;
     applyCameraView();
     state.cameraOn = true;
@@ -2588,13 +2722,21 @@ html, body {
     try {
       setStatus(`جاري طلب صلاحية ${facingLabel(state.facing)}…`);
       await startCameraWithFacing(state.facing);
-      setStatus(visionEngine.statusMessage || `${facingLabel(state.facing)} شغالة.`);
+      setStatus(
+        visionEngine.status === 'ready'
+          ? visionEngine.statusMessage || `${facingLabel(state.facing)} شغالة.`
+          : `${facingLabel(state.facing)} شغالة — جاري تحضير التحليل…`
+      );
     } catch (err) {
       setStatus(`تعذر تشغيل الكاميرا: ${err.message || 'تحقق من الصلاحيات.'}`);
     }
   }
 
   async function flipCamera() {
+    if (state.cameraStarting) {
+      setStatus('استنى ثانية — الكاميرا لسه بتفتح…');
+      return;
+    }
     const next = state.facing === 'environment' ? 'user' : 'environment';
 
     if (!state.cameraOn) {
@@ -2616,11 +2758,15 @@ html, body {
       setStatus(`${facingLabel(state.facing)} شغالة — اتبدلت.`);
       renderAnalysis(false);
     } catch (err) {
-      setStatus(`تعذر تبديل الكاميرا: ${err.message || 'المتصفح مش سامح.'} — رجعنا لـ${facingLabel(prev)}.`);
       try {
         await startCameraWithFacing(prev);
         els.stageBadge.textContent = cameraBadge();
-      } catch (_) {}
+        setStatus(`تعذر تبديل الكاميرا: ${err.message || 'المتصفح مش سامح.'} — رجعنا لـ${facingLabel(prev)}.`);
+      } catch (restoreErr) {
+        state.cameraOn = false;
+        els.btnCamera.classList.remove('active-live');
+        setStatus(`تعذر تبديل الكاميرا (${err.message || 'المتصفح مش سامح.'}) ومعرفناش نرجع للكاميرا القديمة — دوس "تشغيل الكاميرا" تاني.`);
+      }
     }
   }
 
