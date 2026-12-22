@@ -2431,12 +2431,12 @@ html, body {
     }
   }
 
-  function openReport(reason) {
+  function openReport(reason, sourceOverride) {
     if (!els.reportModal) return;
     const sections = buildReportSections();
     const meta = {
       time: `${new Date().toLocaleDateString('en-GB')} — ${formatTime()}`,
-      source: reportSourceLabel()
+      source: sourceOverride || reportSourceLabel()
     };
     reportState.text = reportAsText(meta, sections);
     renderReport(meta, sections);
@@ -2498,11 +2498,11 @@ html, body {
     if (els.reportCopyNote) els.reportCopyNote.textContent = 'اتنزّل كملف نصي ✓';
   }
 
-  function maybeReportLiveSession() {
+  function maybeReportLiveSession(label) {
     const liveFor = state.liveStartedAt ? (Date.now() - state.liveStartedAt) / 1000 : 0;
     state.liveStartedAt = 0;
     if (liveFor > 5) {
-      setTimeout(() => openReport('الجلسة المباشرة وقفت.'), 300);
+      setTimeout(() => openReport('الجلسة المباشرة وقفت.', label || 'بث مباشر'), 300);
     }
   }
 
@@ -2570,6 +2570,7 @@ html, body {
 
   async function toggleCamera() {
     if (state.cameraOn) {
+      const liveLabel = state.micOn ? 'بث مباشر (كاميرا + مايك)' : `بث مباشر (${facingLabel(state.facing)})`;
       visionEngine.stopCamera(els.video);
       state.cameraOn = false;
       els.btnCamera.classList.remove('active-live');
@@ -2580,7 +2581,7 @@ html, body {
         els.rigCanvas.classList.remove('hidden');
       }
       setStatus('تم إيقاف الكاميرا.');
-      if (!state.micOn) maybeReportLiveSession();
+      if (!state.micOn) maybeReportLiveSession(liveLabel);
       return;
     }
 
@@ -2625,12 +2626,13 @@ html, body {
 
   async function toggleMic() {
     if (state.micOn) {
+      const liveLabel = state.cameraOn ? 'بث مباشر (كاميرا + مايك)' : 'بث مباشر (مايك)';
       voiceEngine.stop();
       state.micOn = false;
       els.btnMic.classList.remove('active-live');
       if (!state.cameraOn) {
         switchToSim();
-        maybeReportLiveSession();
+        maybeReportLiveSession(liveLabel);
       }
       setStatus('تم إيقاف المايكروفون.');
       return;
@@ -3406,8 +3408,15 @@ html, body {
   els.btnMic.addEventListener('click', toggleMic);
   els.btnSim.addEventListener('click', () => {
     const wasLive = state.source === 'live';
+    const liveLabel = state.cameraOn && state.micOn
+      ? 'بث مباشر (كاميرا + مايك)'
+      : state.cameraOn
+      ? `بث مباشر (${facingLabel(state.facing)})`
+      : state.micOn
+      ? 'بث مباشر (مايك)'
+      : 'بث مباشر';
     switchToSim();
-    if (wasLive) maybeReportLiveSession();
+    if (wasLive) maybeReportLiveSession(liveLabel);
     setStatus('وضع المحاكاة نشط — عدّل المؤشرات أو اختار سيناريو جاهز.');
   });
   els.btnTone.addEventListener('click', () => {
