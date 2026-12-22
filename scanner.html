@@ -275,18 +275,29 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
     for (var i = 0; i < tries.length; i++) {
       if (onStep) onStep(i + 1, tries.length);
       try {
-        var s = await withTimeout(navigator.mediaDevices.getUserMedia(tries[i].constraints), 8000, tries[i].label);
+        var s = await withTimeout(navigator.mediaDevices.getUserMedia(tries[i].constraints), 7000, tries[i].label);
         return { stream: s, errors: errs, label: tries[i].label };
       } catch (e) {
-        errs.push(((e && e.name) || 'Error') + (e && e.message && e.message.indexOf('timeout:') === 0 ? '(timeout)' : ''));
+        var isTimeout = !!(e && e.message && e.message.indexOf('timeout:') === 0);
+        errs.push(((e && e.name) || 'Error') + (isTimeout ? '(timeout)' : ''));
+        // لو أول محاولة علّقت، غالبًا المتصفح مستني موافقة التصريح — مش هنكرر المحاولات ونخلي المستخدم يستنى
+        if (isTimeout) return { stream: null, errors: errs, timedOut: true };
       }
     }
     return { stream: null, errors: errs };
   }
 
-  function cameraHelpMessage(errs, perm) {
+  function cameraHelpMessage(errs, perm, timedOut) {
     var joined = (errs || []).join(', ');
     var lines = [];
+    if (timedOut && !/NotAllowedError|NotFound|Overconstrained|NotReadable/i.test(joined)) {
+      lines.push('المتصفح مستني موافقتك على الكاميرا ومفيش رد.');
+      lines.push('لو ظهرتلك رسالة السماح فوق، دوس Allow. لو مفيش رسالة: افتح علامة القفل 🔒 أو الأيقونة اللي جنب اللينك → الأذونات → الكاميرا → سماح، وبعدين دوس «تشغيل الكاميرا» تاني.');
+      lines.push('ولو الصفحة مفتوحة جوه تطبيق (زي الشات)، افتح نفس اللينك من Chrome مباشرة — المتصفحات الداخلية بتقفل الكاميرا.');
+      if (perm && perm !== 'unknown') lines.push('حالة التصريح في المتصفح: ' + (perm === 'granted' ? 'مسموح' : perm === 'denied' ? 'مقفول' : 'لسه بيتسأل') + '.');
+      if (errs && errs.length) lines.push('(تشخيص: ' + joined + ')');
+      return lines.join(' ');
+    }
     if (/NotAllowedError|Permission/i.test(joined) || perm === 'denied') {
       lines.push('المتصفح قافل تصريح الكاميرا للموقع ده.');
       lines.push('افتح علامة القفل 🔒 أو الأيقونة اللي جنب اللينك فوق → Permissions / أذونات → الكاميرا → Allow، وبعدين دوس «تشغيل الكاميرا» تاني.');
@@ -321,7 +332,7 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
       btnStart.disabled = false;
       btnStart.textContent = 'تشغيل الكاميرا';
       showErr('الكاميرا واقفة من غير رد. اقفل التطبيقات اللي بتستخدم الكاميرا (زي الكاميرا أو واتساب) واقفل التابات التانية، وبعدين دوس «تشغيل الكاميرا» تاني. وفي الحالة دي ارفع صورة من الموبايل وهتتحلل عادي.');
-    }, 26000);
+    }, 20000);
 
     var res = await openWith(want, function (i, n) {
       if (!settled) btnStart.textContent = 'بحاول الكاميرا ' + i + '/' + n;
@@ -332,7 +343,7 @@ ul.reasons li::before{content:'';width:6px;height:6px;border-radius:50%;backgrou
       if (!settled) { settled = true; clearTimeout(watchdog); }
       btnStart.disabled = false;
       btnStart.textContent = 'تشغيل الكاميرا';
-      showErr(cameraHelpMessage(res.errors, perm));
+      showErr(cameraHelpMessage(res.errors, perm, res.timedOut));
       return false;
     }
 
