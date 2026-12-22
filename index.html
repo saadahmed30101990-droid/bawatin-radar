@@ -243,6 +243,12 @@ html, body {
   object-fit: contain;
 }
 
+/* Keep the stage badge off the video's native control bar */
+.stage.media-mode .stage-badge {
+  bottom: auto;
+  top: 8px;
+}
+
 .play-overlay {
   position: absolute;
   inset: 0;
@@ -671,7 +677,7 @@ html, body {
         <div id="media-bar" class="media-bar hidden">
           <span id="media-name" class="media-name mono"></span>
           <span class="spacer"></span>
-          <span id="media-progress" class="mono"></span>
+          <span id="media-progress" class="mono" dir="ltr"></span>
           <button type="button" id="media-clear" class="chip">إزالة الملف</button>
         </div>
 
