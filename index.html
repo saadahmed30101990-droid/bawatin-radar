@@ -1,0 +1,2459 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>رادار البواطن — قراءة الوجه ونبرة الصوت ولغة الجسد</title>
+  <meta name="description" content="تطبيق تفاعلي يقرأ تعبيرات الوجه ونبرة الصوت ولغة الجسد ويكشف التناقض بين كلام الشخص وحالته الحقيقية." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23131210'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23e0911f' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23e0911f'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+/* رادار البواطن — Editorial Polygraph Lab Design System */
+:root {
+  --bg: #131210;
+  --surface: #1b1916;
+  --surface-elevated: #23201c;
+  --border: #2f2b25;
+  --border-strong: #433d34;
+  --ink: #f3eee5;
+  --ink-muted: #a69d91;
+  --ink-dim: #736b61;
+  --amber: #e0911f;
+  --amber-soft: rgba(224, 145, 31, 0.14);
+  --emerald: #22b07d;
+  --emerald-soft: rgba(34, 176, 125, 0.14);
+  --coral: #e05a47;
+  --coral-soft: rgba(224, 90, 71, 0.14);
+  --sky: #56a8d8;
+  --sky-soft: rgba(86, 168, 216, 0.14);
+  --radius: 14px;
+  --radius-sm: 9px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  min-height: 100%;
+  background-color: var(--bg);
+  background-image: radial-gradient(circle at 80% 0%, rgba(224, 145, 31, 0.06), transparent 42%);
+  color: var(--ink);
+  font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.shell {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 20px 20px 48px;
+}
+
+/* Header */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 22px;
+}
+
+.brand h1 {
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.brand p {
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.topbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.seg {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.seg button {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
+}
+
+.seg button:hover {
+  color: var(--ink);
+}
+
+.seg button.active {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* Main Grid */
+.grid {
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.panel-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.1s ease;
+}
+
+.btn:hover {
+  border-color: var(--amber);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn.primary {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #16130f;
+}
+
+.btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn.active-live {
+  background: var(--emerald-soft);
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+
+.status-line {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-bottom: 12px;
+  min-height: 20px;
+}
+
+/* Stage Viewport */
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: #0e0d0b;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage video,
+.stage canvas.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.stage canvas.rig {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.stage-badge {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  background: rgba(19, 18, 16, 0.82);
+  border: 1px solid var(--border-strong);
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* Oscilloscope */
+.audio-strip {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.audio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.wave-canvas {
+  width: 100%;
+  height: 82px;
+  background: #0e0d0b;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: block;
+}
+
+/* Presets */
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.chip {
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 0.79rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.chip:hover {
+  color: var(--ink);
+  border-color: var(--amber);
+}
+
+.chip.active {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+/* Decoder Column */
+.verdict-box {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.state-tag {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.state-tag.success { background: var(--emerald-soft); color: var(--emerald); }
+.state-tag.warning { background: var(--amber-soft); color: var(--amber); }
+.state-tag.error { background: var(--coral-soft); color: var(--coral); }
+.state-tag.info { background: var(--sky-soft); color: var(--sky); }
+
+.verdict-title {
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1.3;
+  margin-bottom: 6px;
+}
+
+.verdict-text {
+  font-size: 0.94rem;
+  color: var(--ink-muted);
+  margin-bottom: 12px;
+}
+
+.subtext-quote {
+  background: var(--surface-elevated);
+  border-right: 3px solid var(--amber);
+  padding: 10px 13px;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Contradiction meter */
+.contradiction-row {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.meter-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+}
+
+.meter-track {
+  height: 9px;
+  background: #0e0d0b;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.meter-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  transition: width 0.25s ease, background-color 0.25s ease;
+}
+
+.contradiction-note {
+  margin-top: 6px;
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+}
+
+/* Channel Summary Trio */
+.trio {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.trio-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  background: var(--surface-elevated);
+}
+
+.trio-label {
+  font-size: 0.74rem;
+  color: var(--ink-dim);
+  margin-bottom: 3px;
+}
+
+.trio-val {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.trio-num {
+  font-size: 0.74rem;
+  color: var(--amber);
+  margin-top: 2px;
+}
+
+/* Cues */
+.cue-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.cue {
+  font-size: 0.76rem;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  color: var(--ink-muted);
+}
+
+.cue.warning { border-color: rgba(224, 145, 31, 0.45); color: var(--amber); }
+.cue.error { border-color: rgba(224, 90, 71, 0.45); color: var(--coral); }
+.cue.success { border-color: rgba(34, 176, 125, 0.45); color: var(--emerald); }
+.cue.info { border-color: rgba(86, 168, 216, 0.45); color: var(--sky); }
+
+/* Probabilities */
+.prob-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.prob-item {
+  display: grid;
+  grid-template-columns: 145px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+/* Sliders Section */
+.sliders-panel {
+  margin-top: 20px;
+}
+
+.sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.slider-group h3 {
+  font-size: 0.84rem;
+  color: var(--amber);
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.control {
+  margin-bottom: 11px;
+}
+
+.control label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.control input[type="range"] {
+  width: 100%;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+/* Timeline */
+.log-list {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.log-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.log-row strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Footer note */
+.disclaimer {
+  margin-top: 18px;
+  font-size: 0.76rem;
+  color: var(--ink-dim);
+  text-align: center;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Responsive */
+@media (max-width: 920px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .sliders-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .shell {
+    padding: 14px 12px 36px;
+  }
+  .trio {
+    grid-template-columns: 1fr;
+  }
+  .prob-item {
+    grid-template-columns: 120px 1fr 38px;
+  }
+}
+
+</style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>رادار البواطن</h1>
+        <p>الناس بتقول كلام… بس وشها وصوتها وجسمها بيقولوا الحقيقة.</p>
+      </div>
+      <div class="topbar-controls">
+        <div class="seg" role="group" aria-label="أسلوب التحليل">
+          <button type="button" data-mode="detective" class="active">محقق</button>
+          <button type="button" data-mode="scientific">علمي</button>
+          <button type="button" data-mode="sarcastic">ساخر</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- Sensor Stage -->
+      <section class="panel" aria-label="منصة الالتقاط والمحاكاة">
+        <div class="panel-head">
+          <span class="panel-title">منصة المسح الحسي</span>
+          <button type="button" id="btn-tone" class="chip">اسمع نبرة الصوت</button>
+        </div>
+
+        <div class="source-actions">
+          <button type="button" id="btn-camera" class="btn primary">تشغيل الكاميرا</button>
+          <button type="button" id="btn-mic" class="btn">تشغيل المايك</button>
+          <button type="button" id="btn-upload" class="btn">رفع صوت / فيديو</button>
+          <button type="button" id="btn-sim" class="btn">معمل المحاكاة</button>
+          <input type="file" id="file-input" accept="audio/*,video/*" class="hidden" />
+        </div>
+
+        <div id="status-line" class="status-line" aria-live="polite"></div>
+
+        <div class="stage">
+          <video id="cam-video" class="hidden" autoplay playsinline muted></video>
+          <canvas id="cam-overlay" class="overlay hidden"></canvas>
+          <canvas id="rig-canvas" class="rig" aria-label="نموذج تفاعلي لتعبيرات الوجه والجسد"></canvas>
+          <span id="stage-badge" class="stage-badge">معمل المحاكاة التفاعلي</span>
+        </div>
+
+        <video id="media-preview" class="hidden" controls style="width:100%;margin-top:10px;border-radius:8px;max-height:180px;"></video>
+
+        <div class="audio-strip">
+          <div class="audio-head">
+            <span>مؤشر نبرة الصوت (Pitch & Energy)</span>
+            <span id="voice-readout" class="mono"></span>
+          </div>
+          <canvas id="wave-canvas" class="wave-canvas" aria-label="موجة الصوت"></canvas>
+        </div>
+
+        <div class="preset-row" id="preset-row" aria-label="سيناريوهات جاهزة"></div>
+      </section>
+
+      <!-- Live Decoder Readout -->
+      <section class="panel" aria-label="نتائج التحليل الباطني">
+        <div class="verdict-box">
+          <span id="state-tag" class="state-tag warning"></span>
+          <h2 id="verdict-title" class="verdict-title">—</h2>
+          <p id="verdict-text" class="verdict-text">—</p>
+          <div id="subtext-quote" class="subtext-quote">—</div>
+        </div>
+
+        <div class="contradiction-row">
+          <div class="meter-top">
+            <span><strong>مؤشر التناقض</strong> (الوش ↔ الصوت ↔ الجسد)</span>
+            <span id="contra-pct" class="mono">0%</span>
+          </div>
+          <div class="meter-track">
+            <div id="contra-fill" class="meter-fill"></div>
+          </div>
+          <div id="contra-note" class="contradiction-note"></div>
+        </div>
+
+        <div class="trio">
+          <div class="trio-item">
+            <div class="trio-label">تعبير الوش</div>
+            <div id="sum-face" class="trio-val">—</div>
+            <div id="num-face" class="trio-num mono"></div>
+          </div>
+          <div class="trio-item">
+            <div class="trio-label">نبرة الصوت</div>
+            <div id="sum-voice" class="trio-val">—</div>
+            <div id="num-voice" class="trio-num mono"></div>
+          </div>
+          <div class="trio-item">
+            <div class="trio-label">لغة الجسد</div>
+            <div id="sum-body" class="trio-val">—</div>
+            <div id="num-body" class="trio-num mono"></div>
+          </div>
+        </div>
+
+        <div id="cue-list" class="cue-list" aria-label="المؤشرات المرصودة"></div>
+        <div id="prob-list" class="prob-list" aria-label="الاحتمالات الأقرب"></div>
+        <div id="log-list" class="log-list" aria-label="سجل اللحظات"></div>
+      </section>
+    </main>
+
+    <!-- Interactive Signal Lab -->
+    <section id="sliders-panel" class="panel sliders-panel" aria-label="تعديل الإشارات يدوياً">
+      <div class="panel-head" style="margin-bottom:0;">
+        <span class="panel-title">لوحة ضبط الإشارات (جرّب تخلط إشارات متناقضة!)</span>
+      </div>
+      <div class="sliders-grid">
+        <div class="slider-group">
+          <h3>الوجه (Face Expression)</h3>
+          <div class="control">
+            <label for="s-smile"><span>الابتسامة</span><span id="s-smile-val" class="mono"></span></label>
+            <input id="s-smile" type="range" min="0" max="100" value="80" />
+          </div>
+          <div class="control">
+            <label for="s-brow"><span>الحواجب (مقطّب ↔ مرفوع)</span><span id="s-brow-val" class="mono"></span></label>
+            <input id="s-brow" type="range" min="0" max="100" value="42" />
+          </div>
+          <div class="control">
+            <label for="s-eyes"><span>اتساع العين</span><span id="s-eyes-val" class="mono"></span></label>
+            <input id="s-eyes" type="range" min="0" max="100" value="68" />
+          </div>
+          <div class="control">
+            <label for="s-jaw"><span>فتح الفك</span><span id="s-jaw-val" class="mono"></span></label>
+            <input id="s-jaw" type="range" min="0" max="100" value="18" />
+          </div>
+          <div class="control">
+            <label for="s-tilt"><span>ميل الرأس</span><span id="s-tilt-val" class="mono"></span></label>
+            <input id="s-tilt" type="range" min="-30" max="30" value="8" />
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <h3>الصوت (Voice Expression)</h3>
+          <div class="control">
+            <label for="s-pitch"><span>طبقة الصوت (Pitch)</span><span id="s-pitch-val" class="mono"></span></label>
+            <input id="s-pitch" type="range" min="80" max="320" value="235" />
+          </div>
+          <div class="control">
+            <label for="s-energy"><span>الطاقة / الحماس</span><span id="s-energy-val" class="mono"></span></label>
+            <input id="s-energy" type="range" min="0" max="100" value="46" />
+          </div>
+          <div class="control">
+            <label for="s-tremor"><span>الرعشة / التذبذب (Tremor)</span><span id="s-tremor-val" class="mono"></span></label>
+            <input id="s-tremor" type="range" min="0" max="100" value="78" />
+          </div>
+          <div class="control">
+            <label for="s-pace"><span>سرعة الكلام</span><span id="s-pace-val" class="mono"></span></label>
+            <input id="s-pace" type="range" min="0" max="100" value="72" />
+          </div>
+          <div class="control">
+            <label for="s-pauses"><span>الوقفات والتردد</span><span id="s-pauses-val" class="mono"></span></label>
+            <input id="s-pauses" type="range" min="0" max="100" value="64" />
+          </div>
+        </div>
+
+        <div class="slider-group">
+          <h3>الجسم (Body Language)</h3>
+          <div class="control">
+            <label for="s-openness"><span>انفتاح القعدة / الذراعين</span><span id="s-openness-val" class="mono"></span></label>
+            <input id="s-openness" type="range" min="0" max="100" value="28" />
+          </div>
+          <div class="control">
+            <label for="s-tension"><span>شد الكتفين</span><span id="s-tension-val" class="mono"></span></label>
+            <input id="s-tension" type="range" min="0" max="100" value="84" />
+          </div>
+          <div class="control">
+            <label for="s-lean"><span>الميل (بعيد ↔ قريب)</span><span id="s-lean-val" class="mono"></span></label>
+            <input id="s-lean" type="range" min="0" max="100" value="36" />
+          </div>
+          <div class="control">
+            <label for="s-hand"><span>قرب الإيد من الوش</span><span id="s-hand-val" class="mono"></span></label>
+            <input id="s-hand" type="range" min="0" max="100" value="72" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <p class="disclaimer">
+      ملاحظة مهمة: كل التحليل يتم محلياً داخل متصفحك بالكامل دون رفع أي فيديو أو صوت لخادم خارجي. قراءة لغة الجسد والصوت هي مؤشرات احتمالية للمتعة والاستكشاف وليست كشفاً مؤكداً للنوايا أو الكذب.
+    </p>
+  </div>
+
+<script>
+/**
+ * رادار البواطن — محرك دمج الإشارات (Face + Voice + Body Fusion Engine)
+ * Calculates valence, arousal, cross-modal contradiction, dominant state,
+ * micro-cues, and mode-specific Arabic interpretations.
+ */
+(function (global) {
+  'use strict';
+
+  const PRESETS = {
+    smiling_tense: {
+      id: 'smiling_tense',
+      label: 'المبتسم المتوتر',
+      hint: 'ابتسامة + صوت بيرتعش + كتاف مشدودة',
+      face: { smile: 82, brow: 42, eyes: 68, jaw: 18, tilt: 8 },
+      voice: { pitch: 235, energy: 46, tremor: 78, pace: 72, pauses: 64 },
+      body: { openness: 28, shoulderTension: 84, lean: 36, handToFace: 72 }
+    },
+    im_fine: {
+      id: 'im_fine',
+      label: '«أنا تمام والله»',
+      hint: 'وش هادي بزيادة + نبرة ميتة + قعدة مقفولة',
+      face: { smile: 34, brow: 24, eyes: 34, jaw: 10, tilt: -6 },
+      voice: { pitch: 122, energy: 24, tremor: 32, pace: 26, pauses: 76 },
+      body: { openness: 20, shoulderTension: 68, lean: 24, handToFace: 38 }
+    },
+    genuine_hype: {
+      id: 'genuine_hype',
+      label: 'متحمس بجد',
+      hint: 'ابتسامة عالية + صوت دافي وسريع + ميل لقدام',
+      face: { smile: 88, brow: 66, eyes: 76, jaw: 48, tilt: 12 },
+      voice: { pitch: 224, energy: 84, tremor: 14, pace: 74, pauses: 16 },
+      body: { openness: 88, shoulderTension: 18, lean: 86, handToFace: 10 }
+    },
+    hiding_something: {
+      id: 'hiding_something',
+      label: 'بيخبي مصيبة',
+      hint: 'وقفات طويلة + إيد قرب الوش + عين بتضيق',
+      face: { smile: 46, brow: 38, eyes: 28, jaw: 22, tilt: -14 },
+      voice: { pitch: 204, energy: 38, tremor: 68, pace: 34, pauses: 88 },
+      body: { openness: 24, shoulderTension: 76, lean: 30, handToFace: 88 }
+    },
+    shocked: {
+      id: 'shocked',
+      label: 'مصدوم ومش مصدق',
+      hint: 'حواجب مرفوعة + عين واسعة + فك مفتوح',
+      face: { smile: 12, brow: 96, eyes: 96, jaw: 82, tilt: 4 },
+      voice: { pitch: 278, energy: 76, tremor: 56, pace: 60, pauses: 48 },
+      body: { openness: 56, shoulderTension: 72, lean: 20, handToFace: 42 }
+    },
+    bored_polite: {
+      id: 'bored_polite',
+      label: 'زهقان وبيجامل',
+      hint: 'ابتسامة مصطنعة + صوت رتيب + جسم مائل لورا',
+      face: { smile: 54, brow: 48, eyes: 24, jaw: 16, tilt: -18 },
+      voice: { pitch: 132, energy: 22, tremor: 10, pace: 28, pauses: 60 },
+      body: { openness: 42, shoulderTension: 24, lean: 18, handToFace: 54 }
+    }
+  };
+
+  const COPY = {
+    genuineJoy: {
+      title: 'فرحة وحماس حقيقي',
+      level: 'success',
+      detective: {
+        verdict: 'الإشارات متطابقة بالكامل: الوش والصوت والجسم بيبعتوا نفس الموجة الإيجابية بدون تصنّع.',
+        quote: '«أنا فعلاً مبسوط باللي بيحصل ومش بمثّل!»'
+      },
+      scientific: {
+        verdict: 'توافق عالٍ بين ارتفاع زوايا الفم وانفتاح الوضعية والطاقة الصوتية، مع انخفاض مؤشرات التوتر العضلي والتذبذب الحنجري.',
+        quote: 'مؤشر الاتساق العاطفي مرتفع (مشاركة صادقة ومنفتحة).'
+      },
+      sarcastic: {
+        verdict: 'إعجاز علمي! بني آدم مبسوط بجد ومش بيبتسم ابتسامة خدمة العملاء بتاعت آخر الشهر.',
+        quote: '«أخيراً حد قال حاجة حلوة من غير ما يطلب مني سلفة!»'
+      }
+    },
+    maskedStress: {
+      title: 'متوتر وبيمثل إنه تمام',
+      level: 'warning',
+      detective: {
+        verdict: 'كفشناه! الوش لابس قناع هادي أو مبتسم، لكن الصوت والكتاف بيفضحوا مستوى قلق مرتفع.',
+        quote: '«اضحك يا عم متخليهومش ياخدوا بالهم إنك بتنهار من جوه.»'
+      },
+      scientific: {
+        verdict: 'رُصد تباين بين التعبير الوجهي الظاهري ومؤشرات الاستثارة القلقة (تذبذب صوتي، شد في الكتفين، أو سلوكيات تهدئة ذاتية مثل لمس الوجه).',
+        quote: 'احتمال مرتفع لتنظيم عاطفي قسري أو إخفاء ضغط.'
+      },
+      sarcastic: {
+        verdict: 'ابتسامة جودة عالية، بس حنجرته بتبعت استغاثة «مورس» وأكتافه واصلة لحد ودانه!',
+        quote: '«لو ابتسمت أكتر من كده وشّي هيتقطع… قولوا آمين وتعدّي.»'
+      }
+    },
+    guarded: {
+      title: 'متحفظ / بيخبي تفصيلة',
+      level: 'error',
+      detective: {
+        verdict: 'وقفات مترددة مع إغلاق واضح في لغة الجسد ولمس متكرر للوش — في معلومة ناقصة أو مش مرتاح يكشفها.',
+        quote: '«أقول النص الحقيقة ولا أموّت الموضوع خالص؟»'
+      },
+      scientific: {
+        verdict: 'ارتفاع نسبة التوقفات الصوتية وضيق الوضعية مع إيماءات التهدئة الذاتية يشير إلى حمل معرفي زائد أو حذر في الإفصاح.',
+        quote: 'يُنصح بطرح أسئلة مفتوحة بهدوء لتقليل الدفاعية.'
+      },
+      sarcastic: {
+        verdict: 'الوضع: «راوتر بيقطع». وقفات درامية، إيده بتداري وشه، وعينه بتعمل سيف-مود لأسراره.',
+        quote: '«يارب ما يسألنيش عن التفصيلة اللي نسيت أظبطها.»'
+      }
+    },
+    shocked: {
+      title: 'مصدوم / مش مستوعب',
+      level: 'warning',
+      detective: {
+        verdict: 'رد فعل لحظي مفاجئ: اتساع العين مع ارتفاع الحواجب وقفزة في طبقة الصوت — المعلومة نزلت عليه تقيلة.',
+        quote: '«لحظة… هو أنا سمعت صح ولا ودني بتهزر؟»'
+      },
+      scientific: {
+        verdict: 'تفعيل واضح لنمط المفاجأة (ارتفاع الحواجب واتساع فتحة العين وانفتاح الفك) مصحوب بارتفاع التردد الأساسي للصوت (F0).',
+        quote: 'استثارة معرفية حادة وتحديث مفاجئ للتوقعات.'
+      },
+      sarcastic: {
+        verdict: 'مخّه عمل Restart حالا! الحواجب طلعت الدور التالت والفك نزل يستلم الإشعار.',
+        quote: '«إيرور 404: الرد المناسب غير موجود حالياً.»'
+      }
+    },
+    bored: {
+      title: 'زهقان وبيجامل',
+      level: 'info',
+      detective: {
+        verdict: 'الطاقة نازلة جداً والصوت ماشي على وتيرة واحدة مع ابتسامة مجاملة خفيفة — تركيزه سرح لمكان تاني.',
+        quote: '«آه… تمام… حلو أوي… هو فاضل قد إيه ونخلّص؟»'
+      },
+      scientific: {
+        verdict: 'انخفاض الطاقة الصوتية وتباطؤ الإيقاع وتراجع الميل للأمام مع ثبات نسبي في تعبير الوجه يعكس انخفاض الانخراط الانتباهي.',
+        quote: 'الاهتمام اللحظي منخفض؛ يُنصح بتغيير الإيقاع أو السؤال.'
+      },
+      sarcastic: {
+        verdict: 'جسمه قاعد معاك، إنما روحه بتعمل سكرول في التيك توك من ربع ساعة.',
+        quote: '«لو هزيت راسي مرتين كمان هيصدق إني مركز!»'
+      }
+    },
+    irritated: {
+      title: 'متضايق وكاتم',
+      level: 'error',
+      detective: {
+        verdict: 'تقطيبة الحاجب مع قفل الفك والكتاف المشدودة بتقول إن فيه ضيق داخلي بيتكتم عشان المشكلة ما تكبرش.',
+        quote: '«مش وقت خناق دلوقتي… عدّيها يا عم قبل ما تنفجر.»'
+      },
+      scientific: {
+        verdict: 'انخفاض التكافؤ الوجهي (تقطيب الحاجبين وتقلص الفم) مقترناً بانخفاض الانفتاح الجسدي وزيادة التوتر العضلي في أعلى الصدر.',
+        quote: 'مؤشر احتكاك أو عدم رضا غير مُصرّح به.'
+      },
+      sarcastic: {
+        verdict: 'جوه دماغه في تكييف مفصول وضغط دم بيغلي، وبرا بيقولك «لا عادي مفيش حاجة».',
+        quote: '«استغفر الله العظيم… لو قال الجملة دي تاني ههاجر.»'
+      }
+    },
+    engaged: {
+      title: 'مهتم ومنسجم معاك',
+      level: 'success',
+      detective: {
+        verdict: 'ميل الجسم لقدام مع استرخاء الكتاف وميل خفيف للرأس — ده شخص مركز وبيسمعك فعلاً.',
+        quote: '«كمّل كمّل، الكلام ده شاددني!»'
+      },
+      scientific: {
+        verdict: 'إشارات قرب وانتباه إيجابية: ميل الجذع للأمام، انخفاض التوتر العضلي، وتوازن طبيعي بين سرعة الكلام والوقفات.',
+        quote: 'حالة تقبّل واستماع نشط.'
+      },
+      sarcastic: {
+        verdict: 'نادر الوجود! مش بيبص في موبايله وفعلاً مستنيك تكمّل الحكاية.',
+        quote: '«الحمد لله أخيراً موضوع يستاهل أصحّى عشانه.»'
+      }
+    },
+    confident: {
+      title: 'واثق ومرتاح',
+      level: 'success',
+      detective: {
+        verdict: 'ثبات في النبرة مع قعدة مفتوحة وإيدين هادية — مفيش علامات دفاعية أو تردد.',
+        quote: '«أنا عارف أنا بقول إيه، والملعب ملعبي.»'
+      },
+      scientific: {
+        verdict: 'استقرار التردد الصوتي وانخفاض التذبذب الحنجري مع انفتاح الوضعية واسترخاء الكتفين يشير إلى توازن انفعالي وثقة.',
+        quote: 'استقرار صوتي وحركي مع انخفاض الحمل التوتري.'
+      },
+      sarcastic: {
+        verdict: 'واثق في نفسه لدرجة إنه ممكن يبيعلك هوا معبّأ في برطمان وتديله تيبس.',
+        quote: '«الهدوء ده مش ببلاش… دي كاريزما مستأجرة من عالم تاني.»'
+      }
+    }
+  };
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function analyzeSignals(input, mode) {
+    const modeKey = COPY.genuineJoy[mode] ? mode : 'detective';
+    const f = input.face;
+    const v = input.voice;
+    const b = input.body;
+
+    // Normalize pitch around conversational baseline (165 Hz)
+    const pitchNorm = clamp(((v.pitch - 95) / (300 - 95)) * 100, 0, 100);
+
+    // 1. Cross-modal valence & arousal
+    const faceValence = clamp(
+      (f.smile - 48) * 1.65 + (f.brow - 50) * 0.35 - Math.max(0, 35 - f.brow) * 0.9,
+      -100,
+      100
+    );
+
+    const voiceValence = clamp(
+      (v.energy - 42) * 0.85 +
+        (pitchNorm - 42) * 0.55 -
+        v.tremor * 0.9 -
+        Math.max(0, v.pauses - 45) * 0.85,
+      -100,
+      100
+    );
+
+    const bodyOpenScore = clamp(
+      b.openness * 0.48 +
+        (100 - b.shoulderTension) * 0.27 +
+        b.lean * 0.15 +
+        (100 - b.handToFace) * 0.1,
+      0,
+      100
+    );
+
+    const bodyValence = clamp((bodyOpenScore - 50) * 1.9, -100, 100);
+
+    const faceArousal = clamp(
+      f.eyes * 0.35 + f.jaw * 0.25 + Math.abs(f.brow - 50) * 0.5 + f.smile * 0.2,
+      0,
+      100
+    );
+
+    const voiceArousal = clamp(
+      v.energy * 0.35 + v.pace * 0.25 + v.tremor * 0.25 + Math.abs(pitchNorm - 45) * 0.35,
+      0,
+      100
+    );
+
+    // 2. Contradiction / Mismatch Score (signature weird metric!)
+    const smileMaskMismatch =
+      f.smile > 58 ? (v.tremor * 0.55 + Math.max(0, v.pauses - 40) * 0.65 + (100 - b.openness) * 0.55 + b.shoulderTension * 0.45) * ((f.smile - 45) / 55) : 0;
+
+    const faceVoiceGap = Math.abs(faceValence - voiceValence) * 0.52;
+    const faceBodyGap = Math.abs(faceValence - bodyValence) * 0.38;
+    const voiceBodyGap = Math.abs(voiceValence - bodyValence) * 0.28;
+
+    const artificialCalm =
+      v.energy < 40 && f.smile > 30 && f.smile < 65 && b.shoulderTension > 60 ? 22 : 0;
+
+    const contradiction = Math.round(
+      clamp(
+        Math.max(faceVoiceGap * 0.9 + faceBodyGap * 0.55, smileMaskMismatch * 0.72) +
+          voiceBodyGap * 0.25 +
+          artificialCalm,
+        0,
+        100
+      )
+    );
+
+    // 3. State confidence scores
+    const scores = {
+      genuineJoy: clamp(
+        f.smile * 0.52 +
+          v.energy * 0.34 +
+          b.openness * 0.16 +
+          b.lean * 0.16 +
+          Math.max(0, v.pace - 45) * 0.2 -
+          v.tremor * 0.5 -
+          b.shoulderTension * 0.25 -
+          Math.max(0, contradiction - 25) * 0.5,
+        0,
+        100
+      ),
+      maskedStress: clamp(
+        (f.smile >= 60 ? 30 : 0) +
+          (f.smile >= 60 ? v.tremor * 0.35 : v.tremor * 0.16) +
+          (f.smile >= 60 ? b.shoulderTension * 0.28 : b.shoulderTension * 0.14) +
+          (f.smile >= 60 ? contradiction * 0.36 : contradiction * 0.18) +
+          b.handToFace * 0.08 -
+          (f.smile < 52 && v.pauses > 65 ? 18 : 0),
+        0,
+        100
+      ),
+      guarded: clamp(
+        v.pauses * 0.38 +
+          b.handToFace * 0.34 +
+          (100 - b.openness) * 0.26 +
+          (100 - f.eyes) * 0.18 +
+          v.tremor * 0.14 -
+          Math.max(0, f.smile - 68) * 0.65 -
+          b.lean * 0.12,
+        0,
+        100
+      ),
+      shocked: clamp(
+        Math.max(0, f.brow - 50) * 0.75 +
+          Math.max(0, f.eyes - 50) * 0.7 +
+          f.jaw * 0.38 +
+          Math.max(0, pitchNorm - 55) * 0.45 -
+          f.smile * 0.45,
+        0,
+        100
+      ),
+      bored: clamp(
+        (100 - v.energy) * 0.32 +
+          (100 - v.pace) * 0.2 +
+          (100 - f.eyes) * 0.22 +
+          (100 - b.lean) * 0.2 +
+          Math.max(0, 35 - v.tremor) * 0.22 -
+          Math.max(0, f.brow - 60) * 0.4 -
+          Math.max(0, b.shoulderTension - 60) * 0.25,
+        0,
+        100
+      ),
+      irritated: clamp(
+        Math.max(0, 50 - f.brow) * 0.9 +
+          (100 - f.smile) * 0.28 +
+          b.shoulderTension * 0.26 +
+          (100 - b.openness) * 0.22 +
+          (100 - f.jaw) * 0.15 -
+          Math.max(0, f.smile - 58) * 0.5,
+        0,
+        100
+      ),
+      engaged: clamp(
+        b.lean * 0.34 +
+          b.openness * 0.22 +
+          (100 - b.shoulderTension) * 0.16 +
+          (Math.abs(f.tilt) >= 6 && Math.abs(f.tilt) <= 22 ? 16 : 4) +
+          (v.energy > 40 ? 14 : 0) -
+          v.pauses * 0.22 -
+          b.handToFace * 0.18,
+        0,
+        100
+      ),
+      confident: clamp(
+        b.openness * 0.32 +
+          (100 - b.shoulderTension) * 0.26 +
+          (100 - v.tremor) * 0.24 +
+          (100 - v.pauses) * 0.18 +
+          (v.energy > 35 && v.energy < 75 ? 12 : 0) -
+          Math.max(0, f.smile - 72) * 0.5 -
+          b.handToFace * 0.2,
+        0,
+        100
+      )
+    };
+
+    const sortedStates = Object.entries(scores)
+      .sort((a, b) => b[1] - a[1])
+      .map(([key, score]) => ({
+        key,
+        score: Math.round(score),
+        title: COPY[key].title,
+        level: COPY[key].level
+      }));
+
+    const top = sortedStates[0];
+    const pack = COPY[top.key];
+    const text = pack[modeKey];
+
+    // 4. Micro-cues (human-readable badges explaining WHY)
+    const cues = [];
+    if (f.smile > 68 && v.tremor > 52) {
+      cues.push({ type: 'warning', text: 'ابتسامة + رعشة صوتية (قناع)' });
+    } else if (f.smile > 70 && b.shoulderTension < 35) {
+      cues.push({ type: 'success', text: 'ابتسامة مسترخية ومتناسقة' });
+    }
+    if (f.brow < 34) cues.push({ type: 'error', text: 'تقطيب الحاجبين (ضيق أو تركيز حاد)' });
+    if (f.brow > 74 && f.eyes > 72) cues.push({ type: 'warning', text: 'رفع حواجب + اتساع عين (مفاجأة)' });
+    if (f.eyes < 32 && f.smile < 55) cues.push({ type: 'info', text: 'ضيق العينين (حذر أو إجهاد)' });
+    if (v.pauses > 62) cues.push({ type: 'warning', text: 'وقفات مترددة طويلة في الكلام' });
+    if (v.tremor > 60) cues.push({ type: 'error', text: 'تذبذب/رعشة في طبقة الصوت' });
+    if (v.energy < 28 && v.pace < 36) cues.push({ type: 'info', text: 'طاقة منخفضة وإيقاع بطيء' });
+    if (v.energy > 72 && v.pace > 62) cues.push({ type: 'success', text: 'صوت حيوي ومندفع' });
+    if (b.handToFace > 62) cues.push({ type: 'warning', text: 'إيد قريبة من الوش (تهدئة/تحفظ)' });
+    if (b.openness < 32) cues.push({ type: 'warning', text: 'وضعية مقفولة / ذراعين دفاعية' });
+    if (b.shoulderTension > 70) cues.push({ type: 'error', text: 'شد واضح في الكتفين' });
+    if (b.lean > 72 && b.openness > 60) cues.push({ type: 'success', text: 'ميل للأمام وانفتاح (اهتمام)' });
+    if (Math.abs(f.tilt) > 10 && f.smile > 40) cues.push({ type: 'info', text: 'ميل الرأس (فضول أو مجاملة)' });
+    if (cues.length === 0) cues.push({ type: 'info', text: 'إشارات متوازنة وقريبة من الحياد' });
+
+    const faceSummary =
+      f.brow > 72 && f.eyes > 72
+        ? 'مصدوم / مندهش'
+        : f.smile > 68
+        ? contradiction > 48
+          ? 'ابتسامة متوترة'
+          : 'مبتسم ومرتاح'
+        : f.brow < 35
+        ? 'مقطّب / متحفظ'
+        : f.eyes < 32
+        ? 'مرهق / سرحان'
+        : 'محايد';
+
+    const voiceSummary =
+      v.tremor > 62
+        ? 'نبرة مشدودة ومرتجفة'
+        : v.pauses > 65
+        ? 'تردد ووقفات متكررة'
+        : v.energy > 70
+        ? 'نبرة حماسية وعالية'
+        : v.energy < 30
+        ? 'صوت خافت ورتيب'
+        : 'نبرة مستقرة';
+
+    const bodySummary =
+      b.openness < 32 && b.shoulderTension > 60
+        ? 'دفاعي ومشدود'
+        : b.handToFace > 65
+        ? 'تحفظ وتهدئة ذاتية'
+        : b.lean > 72 && b.openness > 60
+        ? 'منفتح ومنجذب'
+        : b.lean < 28
+        ? 'منسحب للخلف'
+        : 'قعدة متوازنة';
+
+    return {
+      faceValence: Math.round(faceValence),
+      voiceValence: Math.round(voiceValence),
+      bodyOpenScore: Math.round(bodyOpenScore),
+      faceArousal: Math.round(faceArousal),
+      voiceArousal: Math.round(voiceArousal),
+      contradiction,
+      contradictionLabel:
+        contradiction >= 65
+          ? 'تناقض قوي جداً!'
+          : contradiction >= 40
+          ? 'في عدم تطابق ملحوظ'
+          : contradiction >= 20
+          ? 'تباين بسيط'
+          : 'الإشارات متسقة',
+      dominant: top,
+      topStates: sortedStates.slice(0, 4),
+      verdict: text.verdict,
+      quote: text.quote,
+      cues: cues.slice(0, 5),
+      summaries: {
+        face: faceSummary,
+        voice: voiceSummary,
+        body: bodySummary
+      }
+    };
+  }
+
+  global.BawatinDecoder = {
+    PRESETS,
+    COPY,
+    analyzeSignals
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+/**
+ * رادار البواطن — محرك تحليل نبرة الصوت (Real-time Web Audio Prosody DSP)
+ * Extracts Pitch (F0 autocorrelation), RMS Energy, Tremor/Jitter, Pace, and Pause Ratio.
+ */
+(function (global) {
+  'use strict';
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  class VoiceEngine {
+    constructor() {
+      this.ctx = null;
+      this.analyser = null;
+      this.stream = null;
+      this.sourceNode = null;
+      this.mediaEl = null;
+      this.timeData = null;
+      this.freqData = null;
+      this.active = false;
+      this.mode = 'idle'; // 'mic' | 'media' | 'idle'
+
+      // Rolling prosody history
+      this.pitchHistory = [];
+      this.energyHistory = [];
+      this.speechFrames = [];
+      this.onsetTimestamps = [];
+      this.lastWasSpeaking = false;
+      this.lastEnergy = 0;
+      this.lastPeakTime = 0;
+
+      // Smoothed output
+      this.metrics = {
+        pitch: 165,
+        energy: 0,
+        tremor: 0,
+        pace: 0,
+        pauses: 20,
+        isSpeaking: false,
+        waveform: new Float32Array(128)
+      };
+    }
+
+    ensureContext() {
+      if (!this.ctx) {
+        const AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (!AudioCtx) throw new Error('المتصفح لا يدعم Web Audio API');
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (!this.analyser) {
+        this.analyser = this.ctx.createAnalyser();
+        this.analyser.fftSize = 2048;
+        this.analyser.smoothingTimeConstant = 0.72;
+        this.timeData = new Float32Array(this.analyser.fftSize);
+        this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+      }
+    }
+
+    async startMic() {
+      this.stop();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('المايكروفون غير متاح في هذا السياق.');
+      }
+      this.ensureContext();
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: false
+        }
+      });
+      this.sourceNode = this.ctx.createMediaStreamSource(this.stream);
+      this.sourceNode.connect(this.analyser);
+      this.resetHistory();
+      this.active = true;
+      this.mode = 'mic';
+    }
+
+    attachMediaElement(el) {
+      this.stop();
+      this.ensureContext();
+      this.mediaEl = el;
+      this.sourceNode = this.ctx.createMediaElementSource(el);
+      this.sourceNode.connect(this.analyser);
+      this.analyser.connect(this.ctx.destination);
+      this.resetHistory();
+      this.active = true;
+      this.mode = 'media';
+    }
+
+    stop() {
+      if (this.sourceNode) {
+        try {
+          this.sourceNode.disconnect();
+        } catch (_) {}
+        this.sourceNode = null;
+      }
+      if (this.analyser) {
+        try {
+          this.analyser.disconnect();
+        } catch (_) {}
+      }
+      if (this.stream) {
+        this.stream.getTracks().forEach((t) => t.stop());
+        this.stream = null;
+      }
+      this.mediaEl = null;
+      this.active = false;
+      this.mode = 'idle';
+    }
+
+    resetHistory() {
+      this.pitchHistory = [];
+      this.energyHistory = [];
+      this.speechFrames = [];
+      this.onsetTimestamps = [];
+      this.lastWasSpeaking = false;
+      this.lastEnergy = 0;
+      this.lastPeakTime = performance.now();
+    }
+
+    estimatePitch(buf, sampleRate) {
+      const size = buf.length;
+      const maxSamples = Math.floor(size / 2);
+      const minOffset = Math.floor(sampleRate / 360); // ~360 Hz max
+      const maxOffset = Math.floor(sampleRate / 75);  // ~75 Hz min
+
+      let rms = 0;
+      for (let i = 0; i < size; i++) rms += buf[i] * buf[i];
+      rms = Math.sqrt(rms / size);
+      if (rms < 0.015) return { pitch: 0, rms };
+
+      let bestOffset = -1;
+      let bestCorr = 0;
+
+      for (let offset = minOffset; offset <= Math.min(maxOffset, maxSamples - 1); offset++) {
+        let corr = 0;
+        let normA = 0;
+        let normB = 0;
+        for (let i = 0; i < maxSamples; i += 2) {
+          const a = buf[i];
+          const b = buf[i + offset];
+          corr += a * b;
+          normA += a * a;
+          normB += b * b;
+        }
+        const denom = Math.sqrt(normA * normB) || 1;
+        const nCorr = corr / denom;
+        if (nCorr > bestCorr) {
+          bestCorr = nCorr;
+          bestOffset = offset;
+        }
+      }
+
+      if (bestCorr > 0.6 && bestOffset > 0) {
+        return { pitch: sampleRate / bestOffset, rms };
+      }
+      return { pitch: 0, rms };
+    }
+
+    update() {
+      if (!this.active || !this.analyser) return this.metrics;
+
+      this.analyser.getFloatTimeDomainData(this.timeData);
+      this.analyser.getByteFrequencyData(this.freqData);
+
+      const { pitch, rms } = this.estimatePitch(this.timeData, this.ctx.sampleRate);
+      const now = performance.now();
+
+      // Scale RMS into 0..100 energy
+      const rawEnergy = clamp((rms - 0.008) / 0.22 * 100, 0, 100);
+      const isSpeaking = rawEnergy > 8;
+
+      this.energyHistory.push(rawEnergy);
+      if (this.energyHistory.length > 60) this.energyHistory.shift();
+
+      this.speechFrames.push(isSpeaking ? 1 : 0);
+      if (this.speechFrames.length > 150) this.speechFrames.shift();
+
+      // Syllable-onset detection for pace
+      const rise = rawEnergy - this.lastEnergy;
+      if (isSpeaking && rise > 9 && now - this.lastPeakTime > 120) {
+        this.onsetTimestamps.push(now);
+        this.lastPeakTime = now;
+      }
+      this.lastEnergy = rawEnergy;
+      this.onsetTimestamps = this.onsetTimestamps.filter((t) => now - t < 4000);
+
+      if (pitch > 70 && pitch < 360) {
+        this.pitchHistory.push(pitch);
+        if (this.pitchHistory.length > 45) this.pitchHistory.shift();
+      }
+
+      // Compute tremor/jitter from relative pitch deltas
+      let tremor = 0;
+      if (this.pitchHistory.length >= 6) {
+        let sumDiff = 0;
+        let meanPitch = 0;
+        for (let i = 0; i < this.pitchHistory.length; i++) {
+          meanPitch += this.pitchHistory[i];
+          if (i > 0) sumDiff += Math.abs(this.pitchHistory[i] - this.pitchHistory[i - 1]);
+        }
+        meanPitch /= this.pitchHistory.length;
+        const avgStep = sumDiff / (this.pitchHistory.length - 1);
+        const relJitter = avgStep / (meanPitch || 150);
+        tremor = clamp((relJitter - 0.015) / 0.14 * 100, 0, 100);
+      }
+
+      // Pause ratio across last ~2.5s
+      const pauseRatio =
+        this.speechFrames.length > 10
+          ? (1 - this.speechFrames.reduce((a, b) => a + b, 0) / this.speechFrames.length) * 100
+          : 25;
+
+      // Syllables per second -> 0..100 pace
+      const sps = this.onsetTimestamps.length / 4;
+      const pace = clamp((sps / 5.5) * 100, 0, 100);
+
+      // Smooth output
+      const targetPitch =
+        this.pitchHistory.length > 0
+          ? this.pitchHistory[this.pitchHistory.length - 1]
+          : this.metrics.pitch;
+
+      this.metrics.pitch = this.metrics.pitch * 0.78 + targetPitch * 0.22;
+      this.metrics.energy = this.metrics.energy * 0.72 + rawEnergy * 0.28;
+      this.metrics.tremor = this.metrics.tremor * 0.8 + tremor * 0.2;
+      this.metrics.pace = this.metrics.pace * 0.85 + pace * 0.15;
+      this.metrics.pauses = this.metrics.pauses * 0.88 + pauseRatio * 0.12;
+      this.metrics.isSpeaking = isSpeaking;
+
+      // Downsample waveform
+      const step = Math.floor(this.timeData.length / this.metrics.waveform.length);
+      for (let i = 0; i < this.metrics.waveform.length; i++) {
+        this.metrics.waveform[i] = this.timeData[i * step];
+      }
+
+      return this.metrics;
+    }
+
+    /** Plays a short synthetic prosody preview matching voice parameters */
+    playPreviewTone(voiceParams) {
+      this.ensureContext();
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(voiceParams.pitch || 170, now);
+
+      // Vibrato / tremor
+      lfo.frequency.setValueAtTime(4.5 + (voiceParams.tremor / 100) * 9, now);
+      lfoGain.gain.setValueAtTime((voiceParams.tremor / 100) * 18, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      // Soft vocal-ish formant filter
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(550 + (voiceParams.energy / 100) * 650, now);
+      filter.Q.setValueAtTime(2.6, now);
+
+      // Cadence envelope (syllables + pauses)
+      const syllables = Math.max(2, Math.round(2 + (voiceParams.pace / 100) * 5));
+      const baseVol = 0.04 + (voiceParams.energy / 100) * 0.12;
+      const sylDur = 0.11 + (1 - voiceParams.pace / 100) * 0.09;
+      const gapDur = 0.04 + (voiceParams.pauses / 100) * 0.18;
+
+      gain.gain.setValueAtTime(0.0001, now);
+      let t = now + 0.02;
+      for (let i = 0; i < syllables; i++) {
+        const pitchHop = 1 + (i % 2 === 0 ? 0.04 : -0.05) + ((voiceParams.energy - 50) / 500);
+        osc.frequency.linearRampToValueAtTime((voiceParams.pitch || 170) * pitchHop, t + sylDur * 0.5);
+        gain.gain.linearRampToValueAtTime(baseVol, t + 0.025);
+        gain.gain.linearRampToValueAtTime(0.0001, t + sylDur);
+        t += sylDur + gapDur;
+      }
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(now);
+      lfo.start(now);
+      osc.stop(t + 0.05);
+      lfo.stop(t + 0.05);
+    }
+  }
+
+  global.BawatinVoiceEngine = VoiceEngine;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+/**
+ * رادار البواطن — محرك رؤية الوجه ولغة الجسد (MediaPipe Vision Engine)
+ * Loads MediaPipe FaceLandmarker (52 ARKit blendshapes) + PoseLandmarker
+ * from CDN when opened in a regular browser, with graceful offline fallback.
+ */
+(function (global) {
+  'use strict';
+
+  function clamp(v, min, max) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  class VisionEngine {
+    constructor() {
+      this.faceLandmarker = null;
+      this.poseLandmarker = null;
+      this.visionModule = null;
+      this.status = 'idle'; // 'idle' | 'loading' | 'ready' | 'fallback' | 'error'
+      this.statusMessage = '';
+      this.lastVideoTime = -1;
+      this.stream = null;
+      this.smoothedFace = { smile: 50, brow: 50, eyes: 50, jaw: 15, tilt: 0 };
+      this.smoothedBody = { openness: 60, shoulderTension: 30, lean: 50, handToFace: 10 };
+      this.hasFace = false;
+      this.hasPose = false;
+    }
+
+    async initModels() {
+      if (this.status === 'ready' || this.status === 'loading') return this.status;
+      this.status = 'loading';
+      this.statusMessage = 'جاري تحميل نماذج تحليل الوجه والجسد…';
+
+      try {
+        const vision = await import(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'
+        );
+        this.visionModule = vision;
+
+        const fileset = await vision.FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+
+        this.faceLandmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          outputFaceBlendshapes: true,
+          numFaces: 1
+        });
+
+        try {
+          this.poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: {
+              modelAssetPath:
+                'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+              delegate: 'GPU'
+            },
+            runningMode: 'VIDEO',
+            numPoses: 1
+          });
+        } catch (poseErr) {
+          console.warn('Pose model unavailable, continuing with face only:', poseErr);
+          this.poseLandmarker = null;
+        }
+
+        this.status = 'ready';
+        this.statusMessage = this.poseLandmarker
+          ? 'تم تشغيل تتبع الوجه + لغة الجسد'
+          : 'تم تشغيل تتبع الوجه (بدون هيكل الجسم)';
+        return this.status;
+      } catch (err) {
+        console.warn('MediaPipe unavailable, using fallback mode:', err);
+        this.status = 'fallback';
+        this.statusMessage = 'النماذج الخارجية غير متاحة حالياً — تم تفعيل الوضع المحلي + المحاكاة.';
+        return this.status;
+      }
+    }
+
+    async startCamera(videoEl) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('الكاميرا غير متاحة في هذا المتصفح أو النافذة.');
+      }
+      this.stopCamera(videoEl);
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        audio: false
+      });
+      videoEl.srcObject = this.stream;
+      await videoEl.play();
+      await this.initModels();
+    }
+
+    stopCamera(videoEl) {
+      if (this.stream) {
+        this.stream.getTracks().forEach((t) => t.stop());
+        this.stream = null;
+      }
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
+      this.hasFace = false;
+      this.hasPose = false;
+    }
+
+    getBlendshape(cats, name) {
+      const item = cats.find((c) => c.categoryName === name);
+      return item ? item.score : 0;
+    }
+
+    smooth(curr, target, alpha = 0.28) {
+      return curr * (1 - alpha) + target * alpha;
+    }
+
+    detectVideoFrame(videoEl, overlayCanvas) {
+      if (!videoEl || videoEl.readyState < 2) return null;
+      const nowMs = performance.now();
+      if (videoEl.currentTime === this.lastVideoTime) return null;
+      this.lastVideoTime = videoEl.currentTime;
+
+      const ctx = overlayCanvas.getContext('2d');
+      const w = (overlayCanvas.width = videoEl.videoWidth || overlayCanvas.clientWidth || 640);
+      const h = (overlayCanvas.height = videoEl.videoHeight || overlayCanvas.clientHeight || 480);
+      ctx.clearRect(0, 0, w, h);
+
+      if (this.status !== 'ready' || !this.faceLandmarker) {
+        this.hasFace = false;
+        this.hasPose = false;
+        return null;
+      }
+
+      // 1. Face landmarks & blendshapes
+      const faceRes = this.faceLandmarker.detectForVideo(videoEl, nowMs);
+      if (faceRes.faceLandmarks && faceRes.faceLandmarks.length > 0) {
+        this.hasFace = true;
+        const lm = faceRes.faceLandmarks[0];
+
+        // Compute head tilt from outer eye corners
+        const leftEye = lm[33];
+        const rightEye = lm[263];
+        const tiltDeg = clamp(
+          (Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x) * 180) / Math.PI,
+          -30,
+          30
+        );
+
+        const cats =
+          (faceRes.faceBlendshapes && faceRes.faceBlendshapes[0] && faceRes.faceBlendshapes[0].categories) || [];
+
+        const smileRaw =
+          ((this.getBlendshape(cats, 'mouthSmileLeft') + this.getBlendshape(cats, 'mouthSmileRight')) / 2) * 130;
+        const frownRaw =
+          ((this.getBlendshape(cats, 'mouthFrownLeft') + this.getBlendshape(cats, 'mouthFrownRight')) / 2) * 90;
+        const smile = clamp(smileRaw - frownRaw * 0.55 + 22, 0, 100);
+
+        const browUp =
+          (this.getBlendshape(cats, 'browInnerUp') +
+            this.getBlendshape(cats, 'browOuterUpLeft') +
+            this.getBlendshape(cats, 'browOuterUpRight')) /
+          3;
+        const browDown =
+          (this.getBlendshape(cats, 'browDownLeft') + this.getBlendshape(cats, 'browDownRight')) / 2;
+        const brow = clamp(50 + browUp * 95 - browDown * 85, 0, 100);
+
+        const eyeWide =
+          (this.getBlendshape(cats, 'eyeWideLeft') + this.getBlendshape(cats, 'eyeWideRight')) / 2;
+        const eyeSquint =
+          (this.getBlendshape(cats, 'eyeSquintLeft') + this.getBlendshape(cats, 'eyeSquintRight')) / 2;
+        const eyes = clamp(52 + eyeWide * 95 - eyeSquint * 65, 0, 100);
+
+        const jaw = clamp(this.getBlendshape(cats, 'jawOpen') * 125, 0, 100);
+
+        this.smoothedFace.smile = this.smooth(this.smoothedFace.smile, smile);
+        this.smoothedFace.brow = this.smooth(this.smoothedFace.brow, brow);
+        this.smoothedFace.eyes = this.smooth(this.smoothedFace.eyes, eyes);
+        this.smoothedFace.jaw = this.smooth(this.smoothedFace.jaw, jaw);
+        this.smoothedFace.tilt = this.smooth(this.smoothedFace.tilt, tiltDeg, 0.2);
+
+        this.drawFaceReticle(ctx, lm, w, h);
+      } else {
+        this.hasFace = false;
+      }
+
+      // 2. Pose landmarks (optional)
+      if (this.poseLandmarker) {
+        const poseRes = this.poseLandmarker.detectForVideo(videoEl, nowMs);
+        if (poseRes.landmarks && poseRes.landmarks.length > 0) {
+          this.hasPose = true;
+          const p = poseRes.landmarks[0];
+          const ls = p[11], rs = p[12], lw = p[15], rw = p[16], nose = p[0], le = p[13], re = p[14];
+          const shoulderWidth = Math.hypot(rs.x - ls.x, rs.y - ls.y) || 0.2;
+          const wristDist = Math.hypot(rw.x - lw.x, rw.y - lw.y);
+          const openness = clamp(((wristDist / shoulderWidth) - 0.55) / 1.45 * 100, 10, 100);
+
+          // Shoulder tension heuristic: vertical proximity between shoulders and nose
+          const shoulderMidY = (ls.y + rs.y) / 2;
+          const neckSpan = shoulderMidY - nose.y;
+          const tension = clamp(((0.34 - neckSpan) / 0.16) * 100, 10, 95);
+
+          // Hand-to-face proximity
+          const lDist = Math.hypot(lw.x - nose.x, lw.y - nose.y) / shoulderWidth;
+          const rDist = Math.hypot(rw.x - nose.x, rw.y - nose.y) / shoulderWidth;
+          const closest = Math.min(lDist, rDist);
+          const handToFace = clamp((1.15 - closest) / 0.75 * 100, 0, 100);
+
+          // Lean heuristic based on apparent shoulder width in frame
+          const lean = clamp(((shoulderWidth - 0.22) / 0.28) * 100, 15, 95);
+
+          this.smoothedBody.openness = this.smooth(this.smoothedBody.openness, openness, 0.18);
+          this.smoothedBody.shoulderTension = this.smooth(this.smoothedBody.shoulderTension, tension, 0.16);
+          this.smoothedBody.handToFace = this.smooth(this.smoothedBody.handToFace, handToFace, 0.25);
+          this.smoothedBody.lean = this.smooth(this.smoothedBody.lean, lean, 0.14);
+
+          this.drawPoseSkeleton(ctx, p, w, h, [ls, rs, le, re, lw, rw]);
+        } else {
+          this.hasPose = false;
+        }
+      }
+
+      return {
+        face: this.hasFace ? { ...this.smoothedFace } : null,
+        body: this.hasPose ? { ...this.smoothedBody } : null
+      };
+    }
+
+    drawFaceReticle(ctx, lm, w, h) {
+      let minX = 1, minY = 1, maxX = 0, maxY = 0;
+      const keyIdx = [10, 152, 234, 454, 33, 263, 13, 14, 61, 291, 70, 300];
+      for (const p of lm) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+
+      const x = minX * w - 12;
+      const y = minY * h - 14;
+      const bw = (maxX - minX) * w + 24;
+      const bh = (maxY - minY) * h + 28;
+      const c = 18;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(217, 119, 6, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      // Top-left
+      ctx.moveTo(x, y + c); ctx.lineTo(x, y); ctx.lineTo(x + c, y);
+      // Top-right
+      ctx.moveTo(x + bw - c, y); ctx.lineTo(x + bw, y); ctx.lineTo(x + bw, y + c);
+      // Bottom-left
+      ctx.moveTo(x, y + bh - c); ctx.lineTo(x, y + bh); ctx.lineTo(x + c, y + bh);
+      // Bottom-right
+      ctx.moveTo(x + bw - c, y + bh); ctx.lineTo(x + bw, y + bh); ctx.lineTo(x + bw, y + bh - c);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.9)';
+      for (const idx of keyIdx) {
+        const pt = lm[idx];
+        if (!pt) continue;
+        ctx.beginPath();
+        ctx.arc(pt.x * w, pt.y * h, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawPoseSkeleton(ctx, p, w, h) {
+      const pairs = [
+        [11, 12],
+        [11, 13], [13, 15],
+        [12, 14], [14, 16]
+      ];
+      ctx.save();
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.72)';
+      ctx.lineWidth = 2.5;
+      for (const [a, b] of pairs) {
+        if (!p[a] || !p[b]) continue;
+        ctx.beginPath();
+        ctx.moveTo(p[a].x * w, p[a].y * h);
+        ctx.lineTo(p[b].x * w, p[b].y * h);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.95)';
+      for (const idx of [11, 12, 13, 14, 15, 16]) {
+        const pt = p[idx];
+        if (!pt) continue;
+        ctx.beginPath();
+        ctx.arc(pt.x * w, pt.y * h, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  global.BawatinVisionEngine = VisionEngine;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+
+/**
+ * رادار البواطن — Application Controller
+ */
+(function () {
+  'use strict';
+
+  const { PRESETS, analyzeSignals } = window.BawatinDecoder;
+  const voiceEngine = new window.BawatinVoiceEngine();
+  const visionEngine = new window.BawatinVisionEngine();
+
+  const state = {
+    mode: 'detective', // 'detective' | 'scientific' | 'sarcastic'
+    source: 'sim',     // 'sim' | 'live' | 'media'
+    activePreset: 'smiling_tense',
+    cameraOn: false,
+    micOn: false,
+    face: { ...PRESETS.smiling_tense.face },
+    voice: { ...PRESETS.smiling_tense.voice },
+    body: { ...PRESETS.smiling_tense.body },
+    lastLoggedState: '',
+    log: [],
+    blinkTimer: 0,
+    phase: 0
+  };
+
+  // DOM helpers
+  const $ = (id) => document.getElementById(id);
+
+  const els = {
+    modeBtns: document.querySelectorAll('[data-mode]'),
+    btnCamera: $('btn-camera'),
+    btnMic: $('btn-mic'),
+    btnSim: $('btn-sim'),
+    btnTone: $('btn-tone'),
+    fileInput: $('file-input'),
+    btnUpload: $('btn-upload'),
+    mediaPreview: $('media-preview'),
+    statusLine: $('status-line'),
+    video: $('cam-video'),
+    overlay: $('cam-overlay'),
+    rigCanvas: $('rig-canvas'),
+    stageBadge: $('stage-badge'),
+    waveCanvas: $('wave-canvas'),
+    voiceReadout: $('voice-readout'),
+    presetRow: $('preset-row'),
+    slidersPanel: $('sliders-panel'),
+    // Decoder readout
+    stateTag: $('state-tag'),
+    verdictTitle: $('verdict-title'),
+    verdictText: $('verdict-text'),
+    subtextQuote: $('subtext-quote'),
+    contraPct: $('contra-pct'),
+    contraFill: $('contra-fill'),
+    contraNote: $('contra-note'),
+    sumFace: $('sum-face'),
+    numFace: $('num-face'),
+    sumVoice: $('sum-voice'),
+    numVoice: $('num-voice'),
+    sumBody: $('sum-body'),
+    numBody: $('num-body'),
+    cueList: $('cue-list'),
+    probList: $('prob-list'),
+    logList: $('log-list')
+  };
+
+  const SLIDER_MAP = [
+    ['face', 'smile', 's-smile', (v) => `${Math.round(v)}%`],
+    ['face', 'brow', 's-brow', (v) => `${Math.round(v)}%`],
+    ['face', 'eyes', 's-eyes', (v) => `${Math.round(v)}%`],
+    ['face', 'jaw', 's-jaw', (v) => `${Math.round(v)}%`],
+    ['face', 'tilt', 's-tilt', (v) => `${Math.round(v)}°`],
+    ['voice', 'pitch', 's-pitch', (v) => `${Math.round(v)} Hz`],
+    ['voice', 'energy', 's-energy', (v) => `${Math.round(v)}%`],
+    ['voice', 'tremor', 's-tremor', (v) => `${Math.round(v)}%`],
+    ['voice', 'pace', 's-pace', (v) => `${Math.round(v)}%`],
+    ['voice', 'pauses', 's-pauses', (v) => `${Math.round(v)}%`],
+    ['body', 'openness', 's-openness', (v) => `${Math.round(v)}%`],
+    ['body', 'shoulderTension', 's-tension', (v) => `${Math.round(v)}%`],
+    ['body', 'lean', 's-lean', (v) => `${Math.round(v)}%`],
+    ['body', 'handToFace', 's-hand', (v) => `${Math.round(v)}%`]
+  ];
+
+  function setStatus(msg) {
+    els.statusLine.textContent = msg;
+  }
+
+  function formatTime() {
+    const d = new Date();
+    return d.toLocaleTimeString('en-GB', { hour12: false });
+  }
+
+  function syncSliders() {
+    for (const [group, key, id, fmt] of SLIDER_MAP) {
+      const input = $(id);
+      const valEl = $(id + '-val');
+      if (input) input.value = state[group][key];
+      if (valEl) valEl.textContent = fmt(state[group][key]);
+    }
+  }
+
+  function applyPreset(presetId) {
+    const p = PRESETS[presetId];
+    if (!p) return;
+    state.activePreset = presetId;
+    state.face = { ...p.face };
+    state.voice = { ...p.voice };
+    state.body = { ...p.body };
+    if (state.cameraOn || state.micOn) {
+      switchToSim();
+    }
+    syncSliders();
+    renderPresets();
+    renderAnalysis(true);
+    setStatus(`تم تحميل سيناريو: ${p.label} — ${p.hint}`);
+  }
+
+  function renderPresets() {
+    els.presetRow.innerHTML = '';
+    Object.values(PRESETS).forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chip' + (state.activePreset === p.id && state.source === 'sim' ? ' active' : '');
+      btn.textContent = p.label;
+      btn.title = p.hint;
+      btn.addEventListener('click', () => applyPreset(p.id));
+      els.presetRow.appendChild(btn);
+    });
+  }
+
+  function colorForLevel(level) {
+    if (level === 'success') return '#22b07d';
+    if (level === 'warning') return '#e0911f';
+    if (level === 'error') return '#e05a47';
+    return '#56a8d8';
+  }
+
+  function renderAnalysis(forceLog = false) {
+    const res = analyzeSignals(state, state.mode);
+
+    els.stateTag.className = `state-tag ${res.dominant.level}`;
+    els.stateTag.textContent = `${res.dominant.title} • ثقة ${res.dominant.score}%`;
+    els.verdictTitle.textContent = res.dominant.title;
+    els.verdictText.textContent = res.verdict;
+    els.subtextQuote.textContent = res.quote;
+
+    // Contradiction bar
+    els.contraPct.textContent = `${res.contradiction}%`;
+    els.contraFill.style.width = `${res.contradiction}%`;
+    els.contraFill.style.backgroundColor =
+      res.contradiction >= 60 ? '#e05a47' : res.contradiction >= 35 ? '#e0911f' : '#22b07d';
+    els.contraNote.textContent = res.contradictionLabel;
+
+    // Channel trio
+    els.sumFace.textContent = res.summaries.face;
+    els.numFace.textContent = `شحنة: ${res.faceValence > 0 ? '+' : ''}${res.faceValence}`;
+    els.sumVoice.textContent = res.summaries.voice;
+    els.numVoice.textContent = `${Math.round(state.voice.pitch)} Hz | رعشة ${Math.round(state.voice.tremor)}%`;
+    els.sumBody.textContent = res.summaries.body;
+    els.numBody.textContent = `انفتاح: ${res.bodyOpenScore}%`;
+
+    // Micro-cues
+    els.cueList.innerHTML = '';
+    for (const c of res.cues) {
+      const span = document.createElement('span');
+      span.className = `cue ${c.type}`;
+      span.textContent = c.text;
+      els.cueList.appendChild(span);
+    }
+
+    // Top 4 probabilities
+    els.probList.innerHTML = '';
+    for (const st of res.topStates) {
+      const row = document.createElement('div');
+      row.className = 'prob-item';
+      row.innerHTML = `
+        <span>${st.title}</span>
+        <div class="meter-track">
+          <div class="meter-fill" style="width:${st.score}%;background:${colorForLevel(st.level)};"></div>
+        </div>
+        <span class="mono" style="text-align:left;color:var(--ink-muted)">${st.score}%</span>
+      `;
+      els.probList.appendChild(row);
+    }
+
+    // Log state changes
+    if (forceLog || res.dominant.key !== state.lastLoggedState) {
+      state.lastLoggedState = res.dominant.key;
+      state.log.unshift({
+        time: formatTime(),
+        title: res.dominant.title,
+        contra: res.contradiction,
+        cue: res.cues[0] ? res.cues[0].text : ''
+      });
+      if (state.log.length > 8) state.log.pop();
+      renderLog();
+    }
+
+    els.voiceReadout.textContent = `F0 ${Math.round(state.voice.pitch)}Hz · طاقة ${Math.round(state.voice.energy)}% · وقفات ${Math.round(state.voice.pauses)}%`;
+  }
+
+  function renderLog() {
+    els.logList.innerHTML = '';
+    for (const item of state.log) {
+      const row = document.createElement('div');
+      row.className = 'log-row';
+      row.innerHTML = `
+        <span><strong>${item.title}</strong> — ${item.cue}</span>
+        <span class="mono">${item.time} · تناقض ${item.contra}%</span>
+      `;
+      els.logList.appendChild(row);
+    }
+  }
+
+  function switchToSim() {
+    visionEngine.stopCamera(els.video);
+    voiceEngine.stop();
+    state.cameraOn = false;
+    state.micOn = false;
+    state.source = 'sim';
+    els.video.classList.add('hidden');
+    els.overlay.classList.add('hidden');
+    els.rigCanvas.classList.remove('hidden');
+    els.btnCamera.classList.remove('active-live');
+    els.btnMic.classList.remove('active-live');
+    els.btnSim.classList.add('active-live');
+    els.mediaPreview.classList.add('hidden');
+    els.mediaPreview.pause();
+    els.stageBadge.textContent = 'معمل المحاكاة التفاعلي';
+    renderPresets();
+  }
+
+  async function toggleCamera() {
+    if (state.cameraOn) {
+      visionEngine.stopCamera(els.video);
+      state.cameraOn = false;
+      els.btnCamera.classList.remove('active-live');
+      if (!state.micOn) switchToSim();
+      else {
+        els.video.classList.add('hidden');
+        els.overlay.classList.add('hidden');
+        els.rigCanvas.classList.remove('hidden');
+      }
+      setStatus('تم إيقاف الكاميرا.');
+      return;
+    }
+
+    try {
+      setStatus('جاري طلب صلاحية الكاميرا…');
+      await visionEngine.startCamera(els.video);
+      state.cameraOn = true;
+      state.source = 'live';
+      els.rigCanvas.classList.add('hidden');
+      els.video.classList.remove('hidden');
+      els.overlay.classList.remove('hidden');
+      els.btnCamera.classList.add('active-live');
+      els.btnSim.classList.remove('active-live');
+      els.stageBadge.textContent = visionEngine.status === 'ready' ? 'كاميرا مباشرة · تتبع نشط' : 'كاميرا مباشرة';
+      setStatus(visionEngine.statusMessage || 'الكاميرا تعمل.');
+      renderPresets();
+    } catch (err) {
+      setStatus(`تعذر تشغيل الكاميرا: ${err.message || 'تحقق من الصلاحيات.'}`);
+    }
+  }
+
+  async function toggleMic() {
+    if (state.micOn) {
+      voiceEngine.stop();
+      state.micOn = false;
+      els.btnMic.classList.remove('active-live');
+      if (!state.cameraOn) switchToSim();
+      setStatus('تم إيقاف المايكروفون.');
+      return;
+    }
+
+    try {
+      setStatus('جاري طلب صلاحية المايكروفون…');
+      await voiceEngine.startMic();
+      state.micOn = true;
+      state.source = 'live';
+      els.btnMic.classList.add('active-live');
+      els.btnSim.classList.remove('active-live');
+      setStatus('المايكروفون يعمل — اتكلم عشان الرادار يقرأ نبرتك وتذبذب صوتك!');
+      renderPresets();
+    } catch (err) {
+      setStatus(`تعذر تشغيل المايكروفون: ${err.message || 'تحقق من الصلاحيات.'}`);
+    }
+  }
+
+  function handleFileUpload(file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    switchToSim();
+    state.source = 'media';
+    els.btnSim.classList.remove('active-live');
+    els.mediaPreview.src = url;
+    els.mediaPreview.classList.remove('hidden');
+
+    if (file.type.startsWith('audio/') || file.type.startsWith('video/')) {
+      try {
+        voiceEngine.attachMediaElement(els.mediaPreview);
+        state.micOn = true;
+        els.mediaPreview.play().catch(() => {});
+        setStatus(`جاري تحليل نبرة الصوت من الملف: ${file.name}`);
+      } catch (err) {
+        setStatus(`تم تحميل الملف، لكن تعذر تحليل الصوت: ${err.message}`);
+      }
+    }
+  }
+
+  // Expressive live SVG-like Canvas Rig (for Simulation Mode & visual clarity)
+  function drawRigCanvas(time) {
+    const canvas = els.rigCanvas;
+    if (!canvas || canvas.classList.contains('hidden')) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle vignette backdrop
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.42, w * 0.08, w * 0.5, h * 0.5, w * 0.65);
+    grad.addColorStop(0, '#221f1a');
+    grad.addColorStop(1, '#0e0d0b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    const f = state.face;
+    const v = state.voice;
+    const b = state.body;
+    const analysis = analyzeSignals(state, state.mode);
+    const accent = colorForLevel(analysis.dominant.level);
+
+    // Scale with lean
+    const leanScale = 0.86 + (b.lean / 100) * 0.24;
+    const cx = w * 0.5;
+    const cy = h * 0.46;
+    const unit = Math.min(w, h) * 0.23 * leanScale;
+
+    // Breathing & jitter micro-motion
+    const breath = Math.sin(time * 0.0024) * unit * 0.025;
+    const jitterAmt = (v.tremor / 100) * unit * 0.018;
+    const jx = (Math.sin(time * 0.043) * jitterAmt);
+    const jy = (Math.cos(time * 0.037) * jitterAmt);
+
+    // Blinking
+    const blinkCycle = time % 4200;
+    const isBlinking = blinkCycle > 4060;
+
+    // Outer scanner brackets
+    const pad = unit * 1.45;
+    const br = unit * 0.26;
+    ctx.strokeStyle = analysis.contradiction >= 55 ? 'rgba(224, 90, 71, 0.72)' : 'rgba(224, 145, 31, 0.55)';
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(cx - pad, cy - pad + br); ctx.lineTo(cx - pad, cy - pad); ctx.lineTo(cx - pad + br, cy - pad);
+    ctx.moveTo(cx + pad - br, cy - pad); ctx.lineTo(cx + pad, cy - pad); ctx.lineTo(cx + pad, cy - pad + br);
+    ctx.moveTo(cx - pad, cy + pad - br); ctx.lineTo(cx - pad, cy + pad); ctx.lineTo(cx - pad + br, cy + pad);
+    ctx.moveTo(cx + pad - br, cy + pad); ctx.lineTo(cx + pad, cy + pad); ctx.lineTo(cx + pad, cy + pad - br);
+    ctx.stroke();
+
+    // Subtle acoustic aura pulsing with voice energy
+    const auraR = unit * (1.05 + (v.energy / 100) * 0.22 + Math.sin(time * 0.008) * 0.02);
+    ctx.beginPath();
+    ctx.arc(cx, cy - unit * 0.1, auraR, 0, Math.PI * 2);
+    ctx.strokeStyle = accent + '38';
+    ctx.lineWidth = (1.5 + (v.energy / 100) * 3) * dpr;
+    ctx.stroke();
+
+    // Torso & shoulders (reflects openness & tension)
+    const shoulderLift = (b.shoulderTension / 100) * unit * 0.34;
+    const shoulderSpan = unit * (1.05 + (b.openness / 100) * 0.58);
+    const shY = cy + unit * 1.18 - shoulderLift + breath;
+
+    ctx.strokeStyle = '#d8d0c3';
+    ctx.lineWidth = 2.6 * dpr;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(cx - shoulderSpan, shY + unit * 0.9);
+    ctx.quadraticCurveTo(cx - shoulderSpan * 0.86, shY - unit * 0.14, cx - unit * 0.3, shY - unit * 0.2);
+    ctx.lineTo(cx + unit * 0.3, shY - unit * 0.2);
+    ctx.quadraticCurveTo(cx + shoulderSpan * 0.86, shY - unit * 0.14, cx + shoulderSpan, shY + unit * 0.9);
+    ctx.stroke();
+
+    // Crossed arms indicator when openness < 45
+    if (b.openness < 45) {
+      const alpha = (45 - b.openness) / 45;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, alpha * 0.9);
+      ctx.strokeStyle = '#e0911f';
+      ctx.lineWidth = 2.4 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(cx - shoulderSpan * 0.72, shY + unit * 0.6);
+      ctx.quadraticCurveTo(cx, shY + unit * 0.36, cx + shoulderSpan * 0.66, shY + unit * 0.66);
+      ctx.moveTo(cx + shoulderSpan * 0.72, shY + unit * 0.6);
+      ctx.quadraticCurveTo(cx, shY + unit * 0.44, cx - shoulderSpan * 0.66, shY + unit * 0.72);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Head group with tilt
+    ctx.save();
+    ctx.translate(cx + jx, cy - unit * 0.08 + breath * 0.5 + jy);
+    ctx.rotate((f.tilt * Math.PI) / 180);
+
+    // Head silhouette
+    ctx.fillStyle = '#201d19';
+    ctx.strokeStyle = '#f3eee5';
+    ctx.lineWidth = 2.4 * dpr;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, unit * 0.76, unit * 0.92, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Subtle landmark cheekbones / jawline dots
+    ctx.fillStyle = accent;
+    const dots = [
+      [-0.52, 0.1], [0.52, 0.1], [0, 0.88], [0, -0.78], [-0.3, -0.25], [0.3, -0.25]
+    ];
+    for (const [dx, dy] of dots) {
+      ctx.beginPath();
+      ctx.arc(dx * unit, dy * unit, 2.2 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Eyebrows
+    const browY = -unit * (0.28 + (f.brow - 50) * 0.0028);
+    const browTilt = ((50 - f.brow) / 50) * unit * 0.12;
+    ctx.strokeStyle = '#f3eee5';
+    ctx.lineWidth = 3 * dpr;
+    // Left brow
+    ctx.beginPath();
+    ctx.moveTo(-unit * 0.46, browY - browTilt * 0.5);
+    ctx.quadraticCurveTo(-unit * 0.28, browY - unit * 0.09, -unit * 0.12, browY + browTilt);
+    ctx.stroke();
+    // Right brow
+    ctx.beginPath();
+    ctx.moveTo(unit * 0.46, browY - browTilt * 0.5);
+    ctx.quadraticCurveTo(unit * 0.28, browY - unit * 0.09, unit * 0.12, browY + browTilt);
+    ctx.stroke();
+
+    // Eyes
+    const eyeH = isBlinking ? 0.02 : 0.045 + (f.eyes / 100) * 0.145;
+    for (const side of [-1, 1]) {
+      const ex = side * unit * 0.28;
+      const ey = -unit * 0.08;
+      ctx.fillStyle = '#0e0d0b';
+      ctx.strokeStyle = '#f3eee5';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey, unit * 0.14, unit * eyeH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!isBlinking) {
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(ex, ey, unit * Math.min(0.055, eyeH * 0.65), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Subtle nose guide
+    ctx.strokeStyle = 'rgba(243, 238, 229, 0.45)';
+    ctx.lineWidth = 1.6 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(0, -unit * 0.04);
+    ctx.lineTo(-unit * 0.05, unit * 0.18);
+    ctx.lineTo(unit * 0.05, unit * 0.2);
+    ctx.stroke();
+
+    // Mouth (smile curve + jaw open)
+    const smileDelta = ((f.smile - 48) / 52) * unit * 0.22;
+    const jawH = (f.jaw / 100) * unit * 0.24;
+    const mouthY = unit * 0.43;
+    const mouthW = unit * (0.24 + (f.smile / 100) * 0.12);
+
+    ctx.strokeStyle = '#f3eee5';
+    ctx.fillStyle = '#2d1c17';
+    ctx.lineWidth = 2.6 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(-mouthW, mouthY - smileDelta * 0.35);
+    ctx.quadraticCurveTo(0, mouthY + smileDelta * 0.95, mouthW, mouthY - smileDelta * 0.35);
+    if (jawH > unit * 0.03) {
+      ctx.quadraticCurveTo(0, mouthY + smileDelta * 0.95 + jawH * 1.5, -mouthW, mouthY - smileDelta * 0.35);
+      ctx.fill();
+    }
+    ctx.stroke();
+
+    // Hand near face / chin indicator
+    if (b.handToFace > 30) {
+      const t = (b.handToFace - 30) / 70;
+      const hx = unit * (0.72 - t * 0.42);
+      const hy = unit * (1.28 - t * 0.72);
+      ctx.save();
+      ctx.fillStyle = 'rgba(224, 145, 31, 0.25)';
+      ctx.strokeStyle = '#e0911f';
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.arc(hx, hy, unit * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function drawWaveform(time) {
+    const canvas = els.waveCanvas;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Center baseline
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    const analysis = analyzeSignals(state, state.mode);
+    const strokeCol =
+      state.voice.tremor > 60 ? '#e05a47' : analysis.dominant.level === 'success' ? '#22b07d' : '#e0911f';
+
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 2 * dpr;
+    ctx.beginPath();
+
+    if (voiceEngine.active && voiceEngine.metrics.waveform) {
+      const wf = voiceEngine.metrics.waveform;
+      for (let i = 0; i < wf.length; i++) {
+        const x = (i / (wf.length - 1)) * w;
+        const y = h / 2 + wf[i] * h * 0.9;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    } else {
+      // Expressive simulated waveform matching pitch, energy, tremor, pace, pauses
+      const freq = 0.05 + ((state.voice.pitch - 80) / 240) * 0.16;
+      const ampBase = (0.08 + (state.voice.energy / 100) * 0.36) * h;
+      const jitter = (state.voice.tremor / 100) * 0.55;
+      const pauseGate = 0.25 + (1 - state.voice.pauses / 100) * 0.7;
+      const speed = 0.004 + (state.voice.pace / 100) * 0.012;
+
+      const points = 120;
+      for (let i = 0; i < points; i++) {
+        const u = i / (points - 1);
+        const x = u * w;
+        const env = Math.pow(Math.abs(Math.sin(u * Math.PI * (2 + state.voice.pace / 28) - time * speed * 0.35)), 1 / pauseGate);
+        const windowFade = Math.sin(u * Math.PI);
+        const tremorMod = 1 + jitter * Math.sin(i * 1.9 + time * 0.03);
+        const y =
+          h / 2 +
+          Math.sin(i * freq - time * speed) * ampBase * env * windowFade * tremorMod;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  let frameCount = 0;
+  function loop(time) {
+    frameCount++;
+
+    if (state.cameraOn) {
+      const det = visionEngine.detectVideoFrame(els.video, els.overlay);
+      if (det) {
+        if (det.face) state.face = det.face;
+        if (det.body) state.body = det.body;
+      }
+    }
+
+    if (voiceEngine.active) {
+      const vm = voiceEngine.update();
+      state.voice.pitch = vm.pitch;
+      state.voice.energy = vm.energy;
+      state.voice.tremor = vm.tremor;
+      state.voice.pace = vm.pace;
+      state.voice.pauses = vm.pauses;
+    }
+
+    if (frameCount % 6 === 0 && (state.cameraOn || voiceEngine.active)) {
+      syncSliders();
+      renderAnalysis(false);
+    }
+
+    drawRigCanvas(time);
+    drawWaveform(time);
+
+    requestAnimationFrame(loop);
+  }
+
+  // Event bindings
+  els.modeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      els.modeBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.mode = btn.dataset.mode;
+      renderAnalysis(false);
+    });
+  });
+
+  els.btnCamera.addEventListener('click', toggleCamera);
+  els.btnMic.addEventListener('click', toggleMic);
+  els.btnSim.addEventListener('click', () => {
+    switchToSim();
+    setStatus('وضع المحاكاة نشط — عدّل المؤشرات أو اختار سيناريو جاهز.');
+  });
+  els.btnTone.addEventListener('click', () => {
+    try {
+      voiceEngine.playPreviewTone(state.voice);
+      setStatus('تم تشغيل نبرة صوتية تجريبية تطابق الإعدادات الحالية.');
+    } catch (err) {
+      setStatus(`تعذر تشغيل الصوت: ${err.message}`);
+    }
+  });
+  els.btnUpload.addEventListener('click', () => els.fileInput.click());
+  els.fileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (file) handleFileUpload(file);
+  });
+
+  for (const [group, key, id, fmt] of SLIDER_MAP) {
+    const input = $(id);
+    if (!input) continue;
+    input.addEventListener('input', () => {
+      state[group][key] = Number(input.value);
+      const valEl = $(id + '-val');
+      if (valEl) valEl.textContent = fmt(state[group][key]);
+      state.activePreset = '';
+      renderPresets();
+      renderAnalysis(false);
+    });
+  }
+
+  // Init
+  syncSliders();
+  renderPresets();
+  els.btnSim.classList.add('active-live');
+  renderAnalysis(true);
+  setStatus('اختار سيناريو جاهز أو شغّل الكاميرا والمايك لتجربة التحليل الحقيقي.');
+  requestAnimationFrame(loop);
+})();
+
+</script>
+</body>
+</html>
