@@ -236,6 +236,17 @@ html, body {
   display: block;
 }
 
+/* Rear camera: no mirror (front camera stays mirrored like a mirror) */
+.stage.rear-cam video#cam-video,
+.stage.rear-cam canvas.overlay {
+  transform: none;
+}
+
+.btn .flip-glyph {
+  font-size: 0.95em;
+  line-height: 1;
+}
+
 /* Uploaded-file stage */
 .stage.media-mode video.media-el,
 .stage.media-mode canvas.overlay {
@@ -654,6 +665,7 @@ html, body {
 
         <div class="source-actions">
           <button type="button" id="btn-camera" class="btn primary">تشغيل الكاميرا</button>
+          <button type="button" id="btn-flip" class="btn" title="بدّل للكاميرا الخلفية"><span class="flip-glyph" aria-hidden="true">🔄</span> <span id="btn-flip-label">الكاميرا الخلفية</span></button>
           <button type="button" id="btn-mic" class="btn">تشغيل المايك</button>
           <button type="button" id="btn-upload" class="btn">رفع صوت / فيديو</button>
           <button type="button" id="btn-sim" class="btn">معمل المحاكاة</button>
@@ -1679,18 +1691,61 @@ html, body {
       }
     }
 
-    async startCamera(videoEl) {
+    async startCamera(videoEl, facing) {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error('الكاميرا غير متاحة في هذا المتصفح أو النافذة.');
       }
       this.stopCamera(videoEl);
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+      const want = facing === 'environment' ? 'environment' : 'user';
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: want } },
+          audio: false
+        });
+      } catch (err) {
+        // بعض هواتف أندرويد بتتجاهل facingMode أو بترفضه: نختار الكاميرا بالاسم.
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
+        stream = await this.startCameraByDevice(want);
+      }
+      this.facingUsed = this.readFacing(stream, want);
+      this.stream = stream;
+      videoEl.srcObject = stream;
+      try {
+        await videoEl.play();
+      } catch (playErr) {
+        console.warn('Camera play() was blocked:', playErr);
+      }
+      await this.initModels();
+      return this.facingUsed;
+    }
+
+    readFacing(stream, fallback) {
+      try {
+        const track = stream.getVideoTracks()[0];
+        const settings = (track && track.getSettings && track.getSettings()) || {};
+        if (settings.facingMode === 'environment' || settings.facingMode === 'user') {
+          return settings.facingMode;
+        }
+      } catch (_) {}
+      return fallback;
+    }
+
+    async startCameraByDevice(facing) {
+      if (!navigator.mediaDevices.enumerateDevices) {
+        throw new Error('مفيش كاميرا متاحة على الجهاز ده.');
+      }
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === 'videoinput');
+      if (!cams.length) throw new Error('مفيش كاميرا متاحة على الجهاز ده.');
+      const wantRear = facing === 'environment';
+      const re = wantRear ? /back|rear|environment|خلف/i : /front|user|facetime|fac|أمام/i;
+      const match = cams.find((c) => re.test(c.label || ''));
+      const pick = match || (cams.length > 1 ? cams[cams.length - 1] : cams[0]);
+      return navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: pick.deviceId }, width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false
       });
-      videoEl.srcObject = this.stream;
-      await videoEl.play();
-      await this.initModels();
     }
 
     stopCamera(videoEl) {
@@ -1914,6 +1969,7 @@ html, body {
     activePreset: 'smiling_tense',
     cameraOn: false,
     micOn: false,
+    facing: 'user', // 'user' (front) | 'environment' (rear)
     face: { ...PRESETS.smiling_tense.face },
     voice: { ...PRESETS.smiling_tense.voice },
     body: { ...PRESETS.smiling_tense.body },
@@ -1929,6 +1985,8 @@ html, body {
   const els = {
     modeBtns: document.querySelectorAll('[data-mode]'),
     btnCamera: $('btn-camera'),
+    btnFlip: $('btn-flip'),
+    btnFlipLabel: $('btn-flip-label'),
     btnMic: $('btn-mic'),
     btnSim: $('btn-sim'),
     btnTone: $('btn-tone'),
@@ -2140,6 +2198,44 @@ html, body {
     renderPresets();
   }
 
+  function facingLabel(facing) {
+    return facing === 'environment' ? 'الكاميرا الخلفية' : 'الكاميرا الأمامية';
+  }
+
+  function applyCameraView() {
+    const rear = state.facing === 'environment';
+    if (els.stage) els.stage.classList.toggle('rear-cam', rear);
+    if (els.btnFlipLabel) {
+      els.btnFlipLabel.textContent = rear ? 'الكاميرا الأمامية' : 'الكاميرا الخلفية';
+    }
+    if (els.btnFlip) {
+      els.btnFlip.title = rear ? 'ارجع للكاميرا الأمامية' : 'بدّل للكاميرا الخلفية';
+      els.btnFlip.setAttribute('aria-label', rear ? 'ارجع للكاميرا الأمامية' : 'بدّل للكاميرا الخلفية');
+    }
+  }
+
+  function cameraBadge() {
+    return visionEngine.status === 'ready'
+      ? `${facingLabel(state.facing)} · تتبع نشط`
+      : facingLabel(state.facing);
+  }
+
+  async function startCameraWithFacing(facing) {
+    state.facing = facing;
+    await visionEngine.startCamera(els.video, facing);
+    if (visionEngine.facingUsed) state.facing = visionEngine.facingUsed;
+    applyCameraView();
+    state.cameraOn = true;
+    state.source = 'live';
+    els.rigCanvas.classList.add('hidden');
+    els.video.classList.remove('hidden');
+    els.overlay.classList.remove('hidden');
+    els.btnCamera.classList.add('active-live');
+    els.btnSim.classList.remove('active-live');
+    els.stageBadge.textContent = cameraBadge();
+    renderPresets();
+  }
+
   async function toggleCamera() {
     if (state.cameraOn) {
       visionEngine.stopCamera(els.video);
@@ -2156,20 +2252,41 @@ html, body {
     }
 
     try {
-      setStatus('جاري طلب صلاحية الكاميرا…');
-      await visionEngine.startCamera(els.video);
-      state.cameraOn = true;
-      state.source = 'live';
-      els.rigCanvas.classList.add('hidden');
-      els.video.classList.remove('hidden');
-      els.overlay.classList.remove('hidden');
-      els.btnCamera.classList.add('active-live');
-      els.btnSim.classList.remove('active-live');
-      els.stageBadge.textContent = visionEngine.status === 'ready' ? 'كاميرا مباشرة · تتبع نشط' : 'كاميرا مباشرة';
-      setStatus(visionEngine.statusMessage || 'الكاميرا تعمل.');
-      renderPresets();
+      setStatus(`جاري طلب صلاحية ${facingLabel(state.facing)}…`);
+      await startCameraWithFacing(state.facing);
+      setStatus(visionEngine.statusMessage || `${facingLabel(state.facing)} شغالة.`);
     } catch (err) {
       setStatus(`تعذر تشغيل الكاميرا: ${err.message || 'تحقق من الصلاحيات.'}`);
+    }
+  }
+
+  async function flipCamera() {
+    const next = state.facing === 'environment' ? 'user' : 'environment';
+
+    if (!state.cameraOn) {
+      try {
+        setStatus(`جاري تشغيل ${facingLabel(next)}…`);
+        await startCameraWithFacing(next);
+        setStatus(visionEngine.statusMessage || `${facingLabel(state.facing)} شغالة.`);
+      } catch (err) {
+        setStatus(`تعذر تشغيل ${facingLabel(next)}: ${err.message || 'تحقق من الصلاحيات.'}`);
+      }
+      return;
+    }
+
+    const prev = state.facing;
+    try {
+      setStatus(`جاري التحويل لـ${facingLabel(next)}…`);
+      await startCameraWithFacing(next);
+      els.stageBadge.textContent = cameraBadge();
+      setStatus(`${facingLabel(state.facing)} شغالة — اتبدلت.`);
+      renderAnalysis(false);
+    } catch (err) {
+      setStatus(`تعذر تبديل الكاميرا: ${err.message || 'المتصفح مش سامح.'} — رجعنا لـ${facingLabel(prev)}.`);
+      try {
+        await startCameraWithFacing(prev);
+        els.stageBadge.textContent = cameraBadge();
+      } catch (_) {}
     }
   }
 
@@ -2945,6 +3062,7 @@ html, body {
   });
 
   els.btnCamera.addEventListener('click', toggleCamera);
+  if (els.btnFlip) els.btnFlip.addEventListener('click', flipCamera);
   els.btnMic.addEventListener('click', toggleMic);
   els.btnSim.addEventListener('click', () => {
     switchToSim();
@@ -3015,6 +3133,7 @@ html, body {
   syncSliders();
   renderPresets();
   els.btnSim.classList.add('active-live');
+  applyCameraView();
   renderAnalysis(true);
   setStatus('اختار سيناريو جاهز أو شغّل الكاميرا والمايك لتجربة التحليل الحقيقي.');
   requestAnimationFrame(loop);
