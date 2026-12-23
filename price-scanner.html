@@ -68,6 +68,14 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
 .manual input{font-family:inherit;font-size:.85rem;background:var(--elev);border:1px solid var(--border-strong);border-radius:9px;color:var(--ink);padding:9px 10px;min-width:0}
 .manual button{padding:9px 12px}
 .empty{font-size:.8rem;color:var(--dim);text-align:center;padding:14px 0}
+.where{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;margin-bottom:10px}
+.where label{font-size:.72rem;color:var(--muted);white-space:nowrap}
+.where input{flex:1;min-width:0;font-family:inherit;font-size:.85rem;background:var(--elev);border:1px solid var(--border-strong);border-radius:8px;color:var(--ink);padding:7px 9px}
+.where input:focus{outline:none;border-color:var(--amber)}
+.lhactions{display:flex;align-items:center;gap:8px}
+.clear{background:transparent;border:1px solid var(--border-strong);color:var(--muted);font-family:inherit;font-size:.72rem;border-radius:999px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+.clear.armed{background:var(--coral-soft);border-color:rgba(224,90,71,.45);color:var(--coral)}
+@media (max-width:390px){.lhactions span{display:none}}
 .note{margin-top:14px;font-size:.72rem;color:var(--dim);line-height:1.6;border-top:1px solid var(--border);padding-top:10px}
 </style>
 </head>
@@ -76,10 +84,15 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   <header class="topbar">
     <div class="brand">
       <h1>ماسح أسعار الرفوف</h1>
-      <p>امشي على الرف slowly والكاميرا تقرا اللافتات لوحدها</p>
+      <p>امشي على الرف ببطء والكاميرا تقرا اللافتات لوحدها</p>
     </div>
     <div class="counter"><b id="count">0</b><span>صنف</span></div>
   </header>
+
+  <div class="where">
+    <label for="storeInput">المخزن / الفرع</label>
+    <input id="storeInput" placeholder="مثال: مخازن العناية — فرع العليا" autocomplete="off" />
+  </div>
 
   <div class="stage" id="stage">
     <video id="cam" playsinline muted autoplay></video>
@@ -111,14 +124,17 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   <section class="list">
     <div class="listhead">
       <h2>الليستة</h2>
-      <span id="listHint">اضغط على أي اسم أو سعر لتعديله</span>
+      <div class="lhactions">
+        <span id="listHint">اضغط على أي اسم أو سعر لتعديله</span>
+        <button id="btnClear" class="clear">امسح الليستة</button>
+      </div>
     </div>
     <ul class="items" id="items"></ul>
     <div class="empty" id="empty">لسه مفيش أصناف. شغّل الكاميرا وقرّب اللافتة.</div>
   </section>
 
   <div class="note">
-    القراءة بتحصل على الموبايل نفسه (مفيش صور بتطلع لأي سيرفر). المسح بياخد لقطة تلقائيًا لما الصورة تثبت، وبيتجاهل نفس اللافتة لو اتقرأت تاني. لو لافتة معينة مش بتتقرأ، اكتبها في الخانات فوق.
+    القراءة بتحصل على الموبايل نفسه (مفيش صور بتطلع لأي سيرفر). المسح بياخد لقطة تلقائيًا لما الصورة تثبت، وبيتجاهل نفس اللافتة لو اتقرأت تاني. لو لافتة معينة مش بتتقرأ، اكتبها في الخانات فوق. اكتب اسم المخزن/الفرع فوق قبل ما تبدأ — بيتحفظ لوحده وبيطلع في أول الليستة.
   </div>
 </div>
 <canvas id="work" width="800" height="600" style="display:none"></canvas>
@@ -139,6 +155,8 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   var entries = [], scanning = false, busyOcr = false, lastOcrAt = 0, prevGray = null, scanTimer = null;
   var ocrWorker = null, ocrReady = false, ocrLoading = false, ocrError = null, wakeLock = null;
   var STORE = 'shelfScan.v1';
+  var STORE_KEY = 'shelfScan.store.v1';
+  var storeEl = $('storeInput'), btnClear = $('btnClear');
 
   function setStatus(t) { statusEl.textContent = t; }
   function showErr(msg) { errBox.textContent = msg; errBox.classList.add('show'); }
@@ -471,6 +489,17 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     return false;
   }
 
+  // ---------------- store label ----------------
+  function loadStore() {
+    try { storeEl.value = localStorage.getItem(STORE_KEY) || ''; } catch (e) { storeEl.value = ''; }
+  }
+  function saveStore() {
+    try { localStorage.setItem(STORE_KEY, (storeEl.value || '').trim()); } catch (e) {}
+  }
+  function storeName() { return (storeEl.value || '').trim(); }
+  storeEl.addEventListener('input', saveStore);
+  storeEl.addEventListener('change', saveStore);
+
   // ---------------- entries ----------------
   function addEntry(name, price, conf) {
     entries.unshift({ name: name, price: price, conf: Math.round(conf || 0), ts: Date.now() });
@@ -504,6 +533,23 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
       itemsEl.appendChild(li);
     });
   }
+  var clearArmed = false, clearTimer = null;
+  function disarmClear() {
+    clearArmed = false; clearTimeout(clearTimer);
+    btnClear.classList.remove('armed'); btnClear.textContent = 'امسح الليستة';
+  }
+  btnClear.addEventListener('click', function () {
+    if (!entries.length) { disarmClear(); toast('الليستة فاضية خلاص'); return; }
+    if (!clearArmed) {
+      clearArmed = true; btnClear.classList.add('armed'); btnClear.textContent = 'متأكد؟ دوس تاني';
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(disarmClear, 4000);
+      return;
+    }
+    disarmClear();
+    entries = []; saveLocal(); renderList();
+    toast('الليستة اتمسحت — المخزن زي ما هو', 'ok');
+  });
 
   // ---------------- capture loop ----------------
   function grabFrame() {
@@ -589,10 +635,12 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     var d = new Date();
     var when = d.toLocaleDateString('ar-EG') + ' ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     var lines = entries.map(function (e, i) { return (i + 1) + '. ' + e.name + ' — ' + e.price; });
-    return 'ليستة أسعار الرفوف — ' + when + '\n' + lines.join('\n') + '\n(' + entries.length + ' صنف)';
+    var st = storeName();
+    return 'ليستة أسعار الرفوف — ' + when + '\n' + 'المخزن: ' + (st || 'مش مكتوب') + '\n' + lines.join('\n') + '\n(' + entries.length + ' صنف)';
   }
   async function sendList() {
     if (!entries.length) { toast('الليستة فاضية'); return; }
+    if (!storeName()) { toast('اكتب اسم المخزن فوق عشان الأسعار تتعرف'); setStatus('ممكن تكتب اسم المخزن/الفرع فوق قبل الإرسال'); }
     var text = buildText();
     if (navigator.share) {
       try { await navigator.share({ title: 'أسعار الرفوف', text: text }); return; } catch (e) {}
@@ -631,13 +679,14 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     toast('اتضاف يدوي', 'ok');
   });
 
-  loadLocal(); renderList();
+  loadLocal(); loadStore(); renderList();
   window.__shelf = {
     extractTag: extractTag, normalizeDigits: normalizeDigits, isDup: isDup, addEntry: addEntry,
     entries: function () { return entries; }, renderList: renderList, buildText: buildText,
     initOcr: initOcr, ocrReady: function () { return ocrReady; }, startCamera: startCamera,
     startScan: startScan, stopScan: stopScan, ocrError: function () { return ocrError; },
-    ocrCanvas: async function (c) { return ocrWorker ? ocrWorker.recognize(c) : null; }
+    ocrCanvas: async function (c) { return ocrWorker ? ocrWorker.recognize(c) : null; },
+    storeName: storeName, setStore: function (v) { storeEl.value = v; saveStore(); }
   };
 })();
 </script>
