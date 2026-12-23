@@ -32,7 +32,7 @@ body{background:var(--bg);background-image:radial-gradient(circle at 80% 0%, rgb
 .stage video{width:100%;height:100%;object-fit:cover;display:block}
 .stage video.mirror{transform:scaleX(-1)}
 .stage .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--dim);font-size:.85rem;text-align:center;padding:18px}
-.band{position:absolute;left:8%;right:8%;top:34%;height:30%;border:2px dashed rgba(243,238,229,.35);border-radius:10px;pointer-events:none;display:none}
+.band{position:absolute;left:6%;right:6%;top:26%;height:44%;border:2px dashed rgba(243,238,229,.35);border-radius:10px;pointer-events:none;display:none}
 .band.on{display:block}
 .band::after{content:'حط اللافتة جوه المستطيل';position:absolute;bottom:-22px;right:0;left:0;text-align:center;font-size:.7rem;color:rgba(243,238,229,.55)}
 .live{position:absolute;top:8px;inset-inline-start:8px;display:flex;align-items:center;gap:6px;background:rgba(14,13,11,.72);border:1px solid var(--border-strong);border-radius:999px;padding:3px 10px;font-size:.7rem;color:var(--muted);backdrop-filter:blur(4px)}
@@ -508,9 +508,11 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   // ---------------- capture loop ----------------
   function grabFrame() {
     var vw = cam.videoWidth || 640, vh = cam.videoHeight || 480;
-    var W = 900, H = Math.round(vh * W / vw);
+    // نقص الشريط اللي في النص بس (زي المستطيل اللي على الشاشة) — أسرع وأدق
+    var sx = vw * 0.06, sy = vh * 0.26, sw = vw * 0.88, sh = vh * 0.44;
+    var W = 900, H = Math.round(sh * W / sw);
     if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
-    wctx.drawImage(cam, 0, 0, W, H);
+    wctx.drawImage(cam, sx, sy, sw, sh, 0, 0, W, H);
     return work;
   }
   function graySnap() {
@@ -535,7 +537,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
         var motion = diffScore(prevGray, g);
         prevGray = g;
         var now = Date.now();
-        if (!busyOcr && now - lastOcrAt > 1800 && motion < 9) {
+        if (!busyOcr && now - lastOcrAt > 1200 && motion < 9) {
           busyOcr = true; lastOcrAt = now;
           if (!ocrReady && !ocrLoading) initOcr();
           if (ocrReady) {
