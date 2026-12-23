@@ -383,26 +383,41 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   var NOISE = /(سعر|العرض|خصم|ريال|شامل|ضريبة|فقط|الكمية|SAR|SRP|price|offer|discount|ر\s*\.?\s*س)/i;
   var CUR = /(ر\s*\.?\s*س|ريال|SAR|SR\b)/i;
 
+  function cleanText(s) {
+    return String(s || '')
+      .replace(/[\u200e\u200f\u061c\u202a-\u202e]/g, ' ')
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/\u066b/g, '.').replace(/\u066c/g, ',');
+  }
+
   function extractTag(raw) {
     if (!raw) return null;
-    var text = normalizeDigits(raw).replace(/[|_•·]/g, ' ');
+    var text = cleanText(raw).replace(/[|_•·]/g, ' ');
     var lines = text.split(/\n+/).map(function (s) { return s.replace(/\s+/g, ' ').trim(); }).filter(function (s) { return s.length > 1; });
     if (!lines.length) return null;
     var best = null;
     for (var i = 0; i < lines.length; i++) {
       var l = lines[i];
-      var nums = l.match(/\d{1,4}(?:[.,]\d{1,2})?/g);
+      var nums = l.match(/\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d{1,4}(?:[.,]\d{1,2})?/g);
       if (!nums) continue;
-      var digits = (l.match(/\d/g) || []).length;
+      var letters = (l.match(/[A-Za-z\u0600-\u06FF]/g) || []).length;
+      var digitCount = (l.match(/\d/g) || []).length;
       for (var j = 0; j < nums.length; j++) {
-        var v = parseFloat(nums[j].replace(',', '.'));
+        var rawNum = nums[j];
+        var s2 = rawNum;
+        if (/^\d{1,3}([.,]\d{3})+([.,]\d{1,2})?$/.test(s2)) s2 = s2.replace(/[.,](?=\d{3}\b)/g, '');
+        var v = parseFloat(s2.replace(',', '.'));
         if (!isFinite(v) || v <= 0 || v > 9999) continue;
         var score = 0;
         if (CUR.test(l)) score += 3;
-        if (/[.,]\d{1,2}$/.test(nums[j])) score += 2;
+        if (/[.,]\d{1,2}$/.test(rawNum)) score += 2;
+        if (letters <= 1) score += 3;
         if (v >= 2 && v <= 3000) score += 1;
-        if (digits >= 5) score -= 4;
-        if (score > 0 && (!best || score > best.score)) best = { value: v, score: score, line: l, idx: i };
+        if (digitCount >= 5) score -= 4;
+        if (/%/.test(l)) score -= 3;
+        var key = score * 10000 + Math.min(v, 9999);
+        if (score > 0 && (!best || key > best.key)) best = { value: v, score: score, line: l, idx: i, key: key };
       }
     }
     if (!best) return null;
@@ -411,11 +426,11 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
       if (k === best.idx) continue;
       var ln = lines[k];
       if (NOISE.test(ln)) continue;
-      var letters = (ln.match(/[A-Za-z\u0600-\u06FF]/g) || []).length;
-      if (letters >= 3 && letters > bestLen) { bestLen = letters; name = ln; }
+      var letters2 = (ln.match(/[A-Za-z\u0600-\u06FF]/g) || []).length;
+      if (letters2 >= 3 && letters2 > bestLen) { bestLen = letters2; name = ln; }
     }
     if (!name) {
-      var stripped = best.line.replace(/[\d.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+      var stripped = best.line.replace(/[\d.,%]+/g, ' ').replace(/\s+/g, ' ').trim();
       if ((stripped.match(/[A-Za-z\u0600-\u06FF]/g) || []).length >= 3) name = stripped;
     }
     if (!name) return null;
@@ -528,7 +543,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
             var res = await ocrWorker.recognize(grabFrame());
             var conf = (res && res.data && res.data.confidence) || 0;
             var tag = extractTag(res && res.data && res.data.text);
-            if (tag && conf >= 40) {
+            if (tag && conf >= 40 && (tag.score >= 2 || conf >= 85)) {
               if (isDup(tag.name, tag.price)) { toast('مكرر: ' + tag.name, 'dup'); setStatus('اللافتة دي متسجلة خلاص'); }
               else { addEntry(tag.name, tag.price, conf); toast('اتضاف: ' + tag.name + ' — ' + tag.price, 'ok'); setStatus('اتقرأ ' + entries.length + ' صنف — كمّل'); }
             } else if (res && res.data && res.data.text && res.data.text.trim().length > 4) {
