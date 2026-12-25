@@ -588,7 +588,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
         var now = Date.now();
         if (waitChange) {
           if (motion > 12) waitChange = false;
-        } else if (!busyOcr && now - lastOcrAt > 300 && motion < 6) {
+        } else if (!busyOcr && ((now - lastOcrAt > 300 && motion < 6) || now - lastOcrAt > 3000)) {
           busyOcr = true; lastOcrAt = now;
           if (!ocrReady && !ocrLoading) initOcr();
           if (ocrReady) {
