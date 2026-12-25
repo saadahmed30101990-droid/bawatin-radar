@@ -152,7 +152,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   // أسماء متوافقة مع بلوك الكاميرا
   var frame = band, badge = liveText, btnShoot = { disabled: true }, btnFlip = { disabled: true };
   var stream = null, facing = 'environment';
-  var entries = [], scanning = false, busyOcr = false, lastOcrAt = 0, prevGray = null, scanTimer = null;
+  var entries = [], scanning = false, busyOcr = false, lastOcrAt = 0, prevGray = null, scanTimer = null, waitChange = false;
   var ocrWorker = null, ocrReady = false, ocrLoading = false, ocrError = null, wakeLock = null;
   var STORE = 'shelfScan.v1';
   var STORE_KEY = 'shelfScan.store.v1';
@@ -374,6 +374,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     try {
       if (!window.Tesseract) throw new Error('مكتبة القراءة مش متاحة');
       ocrWorker = await Tesseract.createWorker('eng+ara', 1, {
+        langPath: 'https://tessdata.projectnaptha.com/4.0.0_fast',
         logger: function (m) {
           if (m && m.status && m.progress && m.status.indexOf('load') === 0) {
             setStatus('بحمّل قارئ النصوص… ' + Math.round(m.progress * 100) + '%');
@@ -556,13 +557,15 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     var vw = cam.videoWidth || 640, vh = cam.videoHeight || 480;
     // نقص الشريط اللي في النص بس (زي المستطيل اللي على الشاشة) — أسرع وأدق
     var sx = vw * 0.06, sy = vh * 0.26, sw = vw * 0.88, sh = vh * 0.44;
-    var W = 900, H = Math.round(sh * W / sw);
+    var W = 640, H = Math.round(sh * W / sw);
     if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
     wctx.drawImage(cam, sx, sy, sw, sh, 0, 0, W, H);
     return work;
   }
   function graySnap() {
-    sctx.drawImage(cam, 0, 0, small.width, small.height);
+    var vw = cam.videoWidth || 640, vh = cam.videoHeight || 480;
+    // بنقيس الحركة على الشريط اللي بنقراه بس، مش الكادر كله
+    sctx.drawImage(cam, vw * 0.06, vh * 0.26, vw * 0.88, vh * 0.44, 0, 0, small.width, small.height);
     var d = sctx.getImageData(0, 0, small.width, small.height).data;
     var g = new Float32Array(small.width * small.height);
     for (var i = 0, j = 0; i < d.length; i += 4, j++) g[j] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
@@ -583,7 +586,9 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
         var motion = diffScore(prevGray, g);
         prevGray = g;
         var now = Date.now();
-        if (!busyOcr && now - lastOcrAt > 1200 && motion < 9) {
+        if (waitChange) {
+          if (motion > 12) waitChange = false;
+        } else if (!busyOcr && now - lastOcrAt > 300 && motion < 6) {
           busyOcr = true; lastOcrAt = now;
           if (!ocrReady && !ocrLoading) initOcr();
           if (ocrReady) {
@@ -593,7 +598,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
             var tag = extractTag(res && res.data && res.data.text);
             if (tag && conf >= 40 && (tag.score >= 2 || conf >= 85)) {
               if (isDup(tag.name, tag.price)) { toast('مكرر: ' + tag.name, 'dup'); setStatus('اللافتة دي متسجلة خلاص'); }
-              else { addEntry(tag.name, tag.price, conf); toast('اتضاف: ' + tag.name + ' — ' + tag.price, 'ok'); setStatus('اتقرأ ' + entries.length + ' صنف — كمّل'); }
+              else { addEntry(tag.name, tag.price, conf); waitChange = true; toast('اتضاف: ' + tag.name + ' — ' + tag.price, 'ok'); setStatus('اتقرأ ' + entries.length + ' صنف — كمّل'); }
             } else if (res && res.data && res.data.text && res.data.text.trim().length > 4) {
               setStatus('لقيت نص بس مفيش سعر واضح — قرّب اللافتة وثبّت الإيد');
             } else {
@@ -604,7 +609,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
         }
       }
     } catch (e) { busyOcr = false; }
-    scanTimer = setTimeout(tick, 450);
+    scanTimer = setTimeout(tick, 220);
   }
 
   async function startScan() {
@@ -617,7 +622,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     setStatus(ocrReady ? 'المسح شغال — امشي على الرف ببطء' : 'بجهز قارئ النصوص…');
     if (!ocrReady && !ocrLoading) initOcr();
     try { if (navigator.wakeLock && navigator.wakeLock.request) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
-    prevGray = null; lastOcrAt = 0;
+    prevGray = null; lastOcrAt = 0; waitChange = false;
     tick();
   }
   function stopScan() {
@@ -680,6 +685,8 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
   });
 
   loadLocal(); loadStore(); renderList();
+  // نحمّل قارئ النصوص بدري في الخلفية عشان أول لافتة متستناش
+  if (navigator.onLine !== false) { setTimeout(function () { initOcr(); }, 400); }
   window.__shelf = {
     extractTag: extractTag, normalizeDigits: normalizeDigits, isDup: isDup, addEntry: addEntry,
     entries: function () { return entries; }, renderList: renderList, buildText: buildText,
