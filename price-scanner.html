@@ -557,7 +557,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     var vw = cam.videoWidth || 640, vh = cam.videoHeight || 480;
     // نقص الشريط اللي في النص بس (زي المستطيل اللي على الشاشة) — أسرع وأدق
     var sx = vw * 0.06, sy = vh * 0.26, sw = vw * 0.88, sh = vh * 0.44;
-    var W = 640, H = Math.round(sh * W / sw);
+    var W = 800, H = Math.round(sh * W / sw);
     if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
     wctx.drawImage(cam, sx, sy, sw, sh, 0, 0, W, H);
     return work;
@@ -586,8 +586,14 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
         var motion = diffScore(prevGray, g);
         prevGray = g;
         var now = Date.now();
+        var dark = 0;
+        for (var di = 0; di < g.length; di++) { if (g[di] < 110) dark++; }
+        var darkRatio = dark / g.length;
         if (waitChange) {
           if (motion > 12) waitChange = false;
+        } else if (darkRatio < 0.03 || darkRatio > 0.75) {
+          // الشريط فاضي أو كله غامق: مفيش لافتة، منضيّعش وقت في قراءة
+          if (now - lastOcrAt > 1200) setStatus('مفيش لافتة واضحة جوه المستطيل — قرّبها وثبّت شوية');
         } else if (!busyOcr && ((now - lastOcrAt > 300 && motion < 6) || now - lastOcrAt > 3000)) {
           busyOcr = true; lastOcrAt = now;
           if (!ocrReady && !ocrLoading) initOcr();
