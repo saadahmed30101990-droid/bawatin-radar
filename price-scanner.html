@@ -557,7 +557,7 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
     var vw = cam.videoWidth || 640, vh = cam.videoHeight || 480;
     // نقص الشريط اللي في النص بس (زي المستطيل اللي على الشاشة) — أسرع وأدق
     var sx = vw * 0.06, sy = vh * 0.26, sw = vw * 0.88, sh = vh * 0.44;
-    var W = 800, H = Math.round(sh * W / sw);
+    var W = 900, H = Math.round(sh * W / sw);
     if (work.width !== W || work.height !== H) { work.width = W; work.height = H; }
     wctx.drawImage(cam, sx, sy, sw, sh, 0, 0, W, H);
     return work;
