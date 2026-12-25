@@ -586,12 +586,13 @@ ul.items .del{background:transparent;border:0;color:var(--dim);font-size:1.05rem
         var motion = diffScore(prevGray, g);
         prevGray = g;
         var now = Date.now();
-        var dark = 0;
-        for (var di = 0; di < g.length; di++) { if (g[di] < 110) dark++; }
-        var darkRatio = dark / g.length;
+        var sum = 0, sum2 = 0;
+        for (var di = 0; di < g.length; di++) { sum += g[di]; sum2 += g[di] * g[di]; }
+        var mean = sum / g.length;
+        var spread = Math.sqrt(Math.max(0, sum2 / g.length - mean * mean));
         if (waitChange) {
           if (motion > 12) waitChange = false;
-        } else if (darkRatio < 0.03 || darkRatio > 0.75) {
+        } else if (spread < 8) {
           // الشريط فاضي أو كله غامق: مفيش لافتة، منضيّعش وقت في قراءة
           if (now - lastOcrAt > 1200) setStatus('مفيش لافتة واضحة جوه المستطيل — قرّبها وثبّت شوية');
         } else if (!busyOcr && ((now - lastOcrAt > 300 && motion < 6) || now - lastOcrAt > 3000)) {
